@@ -551,3 +551,7 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Border opacity = Непрозрачность рамки
+Border thickness = Толщина рамки
+Glass border = Рамка стекла
+Restore defaults = Восстановить значения по умолчанию

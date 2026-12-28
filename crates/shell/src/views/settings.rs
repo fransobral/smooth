@@ -226,6 +226,23 @@ fn rows(l: &mut List, p: Page) {
                 let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
                 l.ui.slider(r, (cfg.look.tint - 0.3) / 0.65, None, tr("Tint"), Slide::Tint);
             }
+            for (name, value, slide) in [(tr("Border opacity"), cfg.look.border_opacity / 2.0, Slide::BorderOpacity), (tr("Border thickness"), cfg.look.border_width / 3.0, Slide::BorderWidth)] {
+                if let Some(q) = l.row(name, "", 230.0) {
+                    let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
+                    l.ui.slider(r, value, None, name, slide);
+                }
+            }
+            if cfg.look.border_opacity != 1.0 || cfg.look.border_width != 1.0 {
+                l.button(
+                    tr("Glass border"),
+                    "",
+                    tr("Restore defaults"),
+                    Act::Set(Rc::new(|c| {
+                        c.look.border_opacity = 1.0;
+                        c.look.border_width = 1.0;
+                    })),
+                );
+            }
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
             l.section(tr("Motion"));

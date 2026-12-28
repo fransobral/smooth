@@ -551,3 +551,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Border opacity = Krycie obramowania
+Border thickness = Grubość obramowania
+Glass border = Obramowanie szkła
+Restore defaults = Przywróć ustawienia domyślne

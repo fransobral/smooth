@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+Border opacity = Szegély átlátszatlansága
+Border thickness = Szegély vastagsága
+Glass border = Üvegszegély
+Restore defaults = Alapértékek visszaállítása

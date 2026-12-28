@@ -171,6 +171,9 @@ pub struct Look {
     pub glass: Glass,
     /// 0.3 (clear) – 0.95 (nearly solid).
     pub tint: f32,
+    /// Opacity relative to the theme and width in physical pixels.
+    pub border_opacity: f32,
+    pub border_width: f32,
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
@@ -326,6 +329,8 @@ impl Default for Look {
             theme: Theme::Auto,
             glass: Glass::Live,
             tint: 0.62,
+            border_opacity: 1.0,
+            border_width: 1.0,
             accent: String::new(),
             font: String::new(),
             style: MotionStyle::Springy,
@@ -456,6 +461,8 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.look.border_opacity = if self.look.border_opacity.is_finite() { self.look.border_opacity.clamp(0.0, 2.0) } else { 1.0 };
+        self.look.border_width = if self.look.border_width.is_finite() { self.look.border_width.clamp(0.0, 3.0) } else { 1.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -488,6 +495,15 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn glass_borders_default_to_the_original_rim_and_are_bounded() {
+        let original = Config::parse("[look]\ntint = 0.5");
+        assert_eq!((original.look.border_opacity, original.look.border_width), (1.0, 1.0));
+        let clamped = Config::parse("[look]\nborder_opacity = 3.0\nborder_width = -1.0");
+        assert_eq!((clamped.look.border_opacity, clamped.look.border_width), (2.0, 0.0));
+        assert_eq!(Config::parse(&toml::to_string_pretty(&clamped).unwrap()), clamped);
     }
 
     #[test]

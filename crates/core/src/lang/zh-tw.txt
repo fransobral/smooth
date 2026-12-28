@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自動
+Border opacity = 邊框不透明度
+Border thickness = 邊框粗細
+Glass border = 玻璃邊框
+Restore defaults = 還原預設值

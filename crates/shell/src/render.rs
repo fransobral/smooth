@@ -205,6 +205,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "power" => What::Quick(Quick::Power),
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
+        "settings-look-border" => {
+            st.cfg.look.border_opacity = 2.0;
+            st.cfg.look.border_width = 3.0;
+            What::Settings(Page::Look)
+        }
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
         "menu-language" => What::Menu(Menu::Language),
         "menu-uninstall" => What::Menu(Menu::Uninstall("Notes".into())),
@@ -400,7 +405,10 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
         p.fill(rect(r.x - g, r.y - g + 5.0, r.w + 2.0 * g, r.h + 2.0 * g), radius + g, Color::BLACK.alpha(if st.pal.dark { 0.018 } else { 0.007 }));
     }
     p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
-    p.stroke(r, radius, 1.0, st.pal.rim);
+    let width = st.cfg.look.border_width / p.scale;
+    if width > 0.0 {
+        p.stroke(r, radius, width, st.pal.rim.alpha(st.pal.rim.a * st.cfg.look.border_opacity));
+    }
 }
 
 /// One view the way the compositor would show it.

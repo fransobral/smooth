@@ -553,3 +553,7 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Border opacity = 테두리 불투명도
+Border thickness = 테두리 두께
+Glass border = 유리 테두리
+Restore defaults = 기본값 복원

@@ -554,3 +554,7 @@ km/h = km/h
 10 s = 10 sn
 20 s = 20 sn
 Auto = Otomatik
+Border opacity = Kenarlık opaklığı
+Border thickness = Kenarlık kalınlığı
+Glass border = Cam kenarlığı
+Restore defaults = Varsayılanları geri yükle

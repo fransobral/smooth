@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Border opacity = Deckkraft des Rands
+Border thickness = Randstärke
+Glass border = Glasrand
+Restore defaults = Standardwerte wiederherstellen

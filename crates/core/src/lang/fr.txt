@@ -552,3 +552,7 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Border opacity = Opacité de la bordure
+Border thickness = Épaisseur de la bordure
+Glass border = Bordure du verre
+Restore defaults = Rétablir les valeurs par défaut
