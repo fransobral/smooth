@@ -1,5 +1,43 @@
 //! Which app buttons the bar shows, and matching windows to apps.
 
+use std::time::{Duration, Instant};
+
+/// A launch can create a new window or hand off to one that already exists.
+pub struct Launch {
+    known: Vec<isize>,
+    foreground: isize,
+    deadline: Instant,
+    remaining: u8,
+    pub next: Instant,
+}
+
+impl Launch {
+    pub fn new(known: Vec<isize>, foreground: isize, now: Instant, next: Instant) -> Self {
+        // Apps with a window commonly hand off rather than opening another.
+        let remaining = if known.is_empty() { 7 } else { 1 };
+        Self { known, foreground, deadline: now + Duration::from_secs(8), remaining, next }
+    }
+
+    /// A new visible window completes the launch, even if another one closed at the same time.
+    /// A previously known window only completes it when it takes the foreground.
+    pub fn ready(&self, visible: impl IntoIterator<Item = isize>, active: isize) -> bool {
+        visible.into_iter().any(|h| !self.known.contains(&h) || (h == active && active != self.foreground))
+    }
+
+    pub fn repeat(&mut self, now: Instant, delay: Duration) -> bool {
+        if now < self.next || now >= self.deadline || self.remaining == 0 {
+            return false;
+        }
+        self.next = now + delay;
+        self.remaining -= 1;
+        true
+    }
+
+    pub fn scheduled(&self, now: Instant) -> bool {
+        self.remaining > 0 && self.next.max(now) < self.deadline
+    }
+}
+
 /// The app that is also the desktop.
 pub const EXPLORER: &str = "Microsoft.Windows.Explorer";
 
@@ -165,6 +203,34 @@ pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_replacement_window_and_a_handoff_complete_the_launch() {
+        let now = Instant::now();
+        let launch = Launch::new(vec![10, 11], 10, now, now);
+        assert!(!launch.ready([10, 11], 10));
+        assert!(launch.ready([10, 12], 10));
+        assert!(launch.ready([10, 11], 11));
+        assert!(!launch.ready([10], 30));
+    }
+
+    #[test]
+    fn repeats_stop_at_the_deadline_or_the_limit() {
+        let now = Instant::now();
+        let delay = Duration::from_millis(550);
+        let mut launch = Launch::new(vec![], 10, now, now + delay);
+        assert!(!launch.repeat(now, delay));
+        for n in 1..=7 {
+            assert!(launch.repeat(now + delay * n, delay));
+        }
+        assert!(!launch.scheduled(now + delay * 7));
+        assert!(!launch.repeat(now + delay * 8, delay));
+        let mut launch = Launch::new(vec![11], 10, now, now + delay);
+        assert!(!launch.repeat(now + Duration::from_secs(8), delay));
+        assert!(!launch.scheduled(now + Duration::from_secs(8)));
+        assert!(launch.repeat(now + delay, delay));
+        assert!(!launch.scheduled(now + delay));
+    }
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
     }

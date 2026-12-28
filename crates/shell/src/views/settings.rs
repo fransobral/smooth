@@ -231,6 +231,28 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
+            l.pick(
+                tr("Launch animation"),
+                "",
+                picks!(cfg.bar.launch_style, bar.launch_style; tr("Off") => LaunchStyle::Off, tr("Classic") => LaunchStyle::Classic, tr("Bounce") => LaunchStyle::Bounce, tr("Spring") => LaunchStyle::Spring, tr("Pulse") => LaunchStyle::Pulse),
+            );
+            if cfg.bar.launch_style != LaunchStyle::Off {
+                for (title, value, range, label, action) in [
+                    (tr("Bounce height"), cfg.bar.bounce_height, Bar::BOUNCE_HEIGHT, format!("{} px", cfg.bar.bounce_height), Slide::BounceHeight),
+                    (tr("Animation intensity"), cfg.bar.launch_intensity, Bar::LAUNCH_INTENSITY, smooth_core::i18n::percent(cfg.bar.launch_intensity), Slide::LaunchIntensity),
+                ] {
+                    if action == Slide::BounceHeight && cfg.bar.launch_style == LaunchStyle::Pulse {
+                        continue;
+                    }
+                    if let Some(q) = l.row(title, "", 250.0) {
+                        let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                        let fraction = (value - *range.start()) as f32 / (*range.end() - *range.start()) as f32;
+                        l.ui.slider(slider, fraction, None, title, action);
+                        l.ui.right(&label, rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, l.ui.c.text);
+                    }
+                }
+                l.toggle(tr("Repeat while launching"), "", cfg.bar.repeat_launch, |c| c.bar.repeat_launch ^= true);
+            }
             l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
             l.toggle(tr("Colour from the album cover"), "", cfg.look.album_colour, |c| c.look.album_colour ^= true);
             if !st.look.animations {

@@ -29,6 +29,7 @@ use windows::Win32::System::WinRT::*;
 
 /// `what out.png [light] [en|pl|ru|…] [scale=1.5] [wall=picture.jpg] [accent=#rrggbb]`
 /// With an accent the picture is used as it is, so that several views can be put back into one scene.
+/// Use scroll=<pixels> to show controls farther down a scrollable view.
 pub fn run(args: &[String]) -> Result<()> {
     unsafe {
         RoInitialize(RO_INIT_SINGLETHREADED)?;
@@ -39,6 +40,7 @@ pub fn run(args: &[String]) -> Result<()> {
         let gfx = Gfx::new()?;
         gfx.shared.set_locale(smooth_core::i18n::tag());
         let scale: f32 = val("scale").and_then(|s| s.parse().ok()).unwrap_or(1.0);
+        let scroll: f32 = val("scroll").and_then(|s| s.parse().ok()).filter(|v: &f32| v.is_finite()).unwrap_or(0.0);
         let mut st = demo(!has("light"), val("wall"), val("accent").and_then(Color::parse));
         let name = args.first().map_or("bar", |s| s.as_str());
         if name == "layers" {
@@ -68,7 +70,7 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = paint(&gfx, &st, &list, scale)?;
+            let (w, h, px) = paint(&gfx, &st, &list, scale, scroll)?;
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -404,7 +406,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
 }
 
 /// One view the way the compositor would show it.
-pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
+fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect, scroll: f32) -> Out {
     let mut out = Out::default();
     p.inner(r, |p| {
         let mut ui = Ui::new(p, st, ctx);
@@ -433,7 +435,8 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         }
         if let Some((r, h)) = out.body {
             p.clip(r);
-            p.inner(rect(r.x, r.y, r.w, h), |p| {
+            let offset = scroll.clamp(0.0, (h - r.h).max(0.0));
+            p.inner(rect(r.x, r.y - offset, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx);
                 views::body(&mut ui, w);
                 let o = ui.out;
@@ -449,7 +452,7 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
     });
     out
 }
-fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u32, Vec<u8>)> {
+fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, scroll: f32) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: 1920.0, h: 1080.0 };
     let (w, h) = match list.first() {
@@ -472,13 +475,13 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32) -> Result<(u32, u
                     let r = r.offset(0.0, h - ctx.h);
                     let what = What::Island(i);
                     glass(p, st, r, views::radius(&what, r.h));
-                    view(p, st, ctx, &what, r);
+                    view(p, st, ctx, &what, r, 0.0);
                 }
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
                 glass(p, st, r, views::radius(x, r.h));
-                view(p, st, ctx, x, r);
+                view(p, st, ctx, x, r, scroll);
             }
         }
     })?;

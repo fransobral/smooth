@@ -11,12 +11,13 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, LaunchStyle, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
+use smooth_core::tasks::Launch;
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
@@ -212,7 +213,7 @@ pub struct App {
     failed: u32,
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
-    starting: Vec<(String, usize, u32)>,
+    starting: Vec<(String, Instant, Launch)>,
     pub switch_all: Vec<isize>,
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
@@ -872,32 +873,55 @@ impl App {
             let _ = s.with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.poke(cx, id, p));
         }
     }
-    /// The icon hops until the app has a new window, or it takes too long.
-    pub fn starts(&mut self, id: &str) {
-        let had = self.open_windows(id);
+    /// The launch animation repeats while waiting for a window, if requested.
+    pub fn starts(&mut self, id: &str) -> Option<Instant> {
+        let time = self.motion.hop();
+        if time.is_zero() || self.st.cfg.bar.launch_style == LaunchStyle::Off {
+            return None;
+        }
+        let now = Instant::now();
+        self.poke(id, Poke::Launch);
+        if !self.st.cfg.bar.repeat_launch {
+            return None;
+        }
+        let known = self.st.wins.iter().filter(|w| self.st.owner.get(&w.hwnd).is_some_and(|app| app == id)).map(|w| w.hwnd).collect();
         self.starting.retain(|s| s.0 != id);
-        // An app that is open already may only come to the front.
-        self.starting.push((id.into(), had, if had > 0 { 2 } else { 8 }));
-        self.later(Tick::Hop, 0);
+        self.starting.push((id.into(), now, Launch::new(known, self.st.active, now, now + time + Duration::from_millis(40))));
+        self.schedule_hop();
+        Some(now)
     }
-    fn open_windows(&self, id: &str) -> usize {
-        self.st.tasks.iter().find(|t| t.id == id).map_or(0, |t| t.windows.len())
+    fn schedule_hop(&mut self) {
+        self.cancel(Tick::Hop);
+        if let Some(next) = self.starting.iter().map(|s| s.2.next).min() {
+            self.at(Tick::Hop, next);
+        }
+    }
+    fn launch_windows(&mut self) {
+        if self.starting.is_empty() {
+            return;
+        }
+        let st = &self.st;
+        self.starting.retain(|(id, _, launch)| {
+            let visible = st.wins.iter().filter(|w| !w.minimized && st.owner.get(&w.hwnd) == Some(id)).map(|w| w.hwnd);
+            !launch.ready(visible, st.active)
+        });
+        self.schedule_hop();
     }
     fn hop(&mut self) {
+        let time = self.motion.hop();
         let mut list = std::mem::take(&mut self.starting);
-        list.retain_mut(|(id, had, left)| {
-            let on = *left > 0 && self.open_windows(id) <= *had;
-            if on {
-                *left -= 1;
-                self.poke(id, Poke::Hop(LEAP));
+        if time.is_zero() || self.st.cfg.bar.launch_style == LaunchStyle::Off || !self.st.cfg.bar.repeat_launch {
+            return;
+        }
+        let now = Instant::now();
+        list.retain_mut(|(id, _, launch)| {
+            if launch.repeat(now, time + Duration::from_millis(40)) {
+                self.poke(id, Poke::Launch);
             }
-            on
+            launch.scheduled(now)
         });
         self.starting = list;
-        let time = self.motion.hop();
-        if !self.starting.is_empty() && !time.is_zero() {
-            self.after(Tick::Hop, time.as_millis() as u64 + 40);
-        }
+        self.schedule_hop();
     }
     /// Another window came to the front.
     fn activated(&mut self) {
@@ -912,6 +936,7 @@ impl App {
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        self.launch_windows();
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -981,6 +1006,10 @@ impl App {
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
+            Msg::LaunchFailed(id, started) => {
+                self.starting.retain(|s| s.0 != id || s.1 != started);
+                self.schedule_hop();
+            }
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 self.tray_foreground(false);
@@ -1198,6 +1227,10 @@ impl App {
             reduced: !sys.animations,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
+        if self.motion.hop().is_zero() {
+            self.starting.clear();
+            self.cancel(Tick::Hop);
+        }
     }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
@@ -1432,6 +1465,7 @@ impl App {
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
         self.activated();
+        self.launch_windows();
         // The last window of the app that is being looked at is gone, so there is nothing to look at.
         if matches!(self.panel(), Some(What::Windows(id)) if !self.st.owner.values().any(|o| o == id)) {
             self.close(!self.soft);
@@ -2178,6 +2212,10 @@ impl App {
         }
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
+        }
+        if !now.bar.repeat_launch || now.bar.launch_style == LaunchStyle::Off {
+            self.starting.clear();
+            self.cancel(Tick::Hop);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.icon_size != now.bar.icon_size {
             self.after(Tick::Restyle, 0);

@@ -63,6 +63,11 @@ impl Carrier {
 /// Leave the ground and land again, `up` pixels high, squashed a little on both occasions.
 /// The centre point of the visual is where it stands.
 pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {
+    launch_hop(v, up, time, 1.0, true)
+}
+
+/// A hop with adjustable squash and an optional second bounce.
+pub fn launch_hop(v: &Visual, up: f32, time: Duration, intensity: f32, rebound: bool) -> Result<()> {
     if time.is_zero() {
         return Ok(());
     }
@@ -77,9 +82,44 @@ pub fn hop(v: &Visual, up: f32, time: Duration) -> Result<()> {
         a.SetDuration(span(time))?;
         v.StartAnimation(name, &a)
     };
-    move_through(h!("Offset.Y"), &[(0.08, 0.0, &fall), (0.36, -up, &rise), (0.64, 0.0, &fall), (0.80, -up * 0.16, &rise), (1.0, 0.0, &fall)])?;
-    move_through(h!("Scale.X"), &[(0.08, 1.08, &fall), (0.24, 0.95, &rise), (0.60, 0.98, &fall), (0.70, 1.10, &rise), (1.0, 1.0, &rise)])?;
-    move_through(h!("Scale.Y"), &[(0.08, 0.88, &fall), (0.24, 1.07, &rise), (0.60, 1.02, &fall), (0.70, 0.88, &rise), (1.0, 1.0, &rise)])
+    let again = if rebound { -up * 0.16 } else { 0.0 };
+    let s = |delta| 1.0 + delta * intensity;
+    move_through(h!("Offset.Y"), &[(0.08, 0.0, &fall), (0.36, -up, &rise), (0.64, 0.0, &fall), (0.80, again, &rise), (1.0, 0.0, &fall)])?;
+    move_through(h!("Scale.X"), &[(0.08, s(0.08), &fall), (0.24, s(-0.05), &rise), (0.60, s(-0.02), &fall), (0.70, s(0.10), &rise), (1.0, 1.0, &rise)])?;
+    move_through(h!("Scale.Y"), &[(0.08, s(-0.12), &fall), (0.24, s(0.07), &rise), (0.60, s(0.02), &fall), (0.70, s(-0.12), &rise), (1.0, 1.0, &rise)])
+}
+
+/// A spring driven by a single impulse. Sample it once and give the compositor a finite course.
+pub fn launch_spring(v: &Visual, up: f32, time: Duration, intensity: f32) -> Result<()> {
+    let c = v.Compositor()?;
+    let animation = c.CreateScalarKeyFrameAnimation()?;
+    let linear = c.CreateLinearEasingFunction()?;
+    let spring = Spring::new(20.0, 0.68);
+    let span_s = spring.settle(0.0005);
+    let velocity = up * spring.omega * 2.25;
+    for i in 1..24 {
+        let t = i as f32 / 24.0;
+        let offset = spring.sample(0.0, -velocity, 0.0, t * span_s).0.clamp(-up.abs(), up.abs());
+        animation.InsertKeyFrameWithEasingFunction(t, offset, &linear)?;
+    }
+    animation.InsertKeyFrameWithEasingFunction(1.0, 0.0, &linear)?;
+    animation.SetDuration(span(time))?;
+    v.StartAnimation(h!("Offset.Y"), &animation)?;
+    launch_pulse(v, time, intensity)
+}
+
+/// A small squash and release without lifting the icon.
+pub fn launch_pulse(v: &Visual, time: Duration, intensity: f32) -> Result<()> {
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    let ease = c.CreateCubicBezierEasingFunction(Vector2 { X: 0.3, Y: 0.0 }, Vector2 { X: 0.2, Y: 1.0 })?;
+    for (t, delta) in [(0.14, -0.08), (0.42, 0.06), (1.0, 0.0)] {
+        let s = 1.0 + delta * intensity;
+        a.InsertKeyFrameWithEasingFunction(t, s, &ease)?;
+    }
+    a.SetDuration(span(time))?;
+    v.StartAnimation(h!("Scale.X"), &a)?;
+    v.StartAnimation(h!("Scale.Y"), &a)
 }
 /// Sink by about `down` pixels and come back up: what it stands for went away.
 pub fn dip(v: &Visual, down: f32, on: Option<Spring>) -> Result<()> {

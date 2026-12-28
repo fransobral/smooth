@@ -53,6 +53,7 @@ choice!(Glass { Live, Wallpaper, Solid });
 choice!(Theme { Dark, Light, Auto });
 choice!(MotionStyle { Springy, Calm });
 choice!(MotionSpeed { Normal, Relaxed, Snappy });
+choice!(LaunchStyle { Classic, Off, Bounce, Spring, Pulse });
 choice!(Clock { Auto, H24, H12 });
 choice!(Units { Celsius, Fahrenheit });
 choice!(Size { Normal, Small, Large, Larger });
@@ -196,6 +197,10 @@ pub struct Bar {
     /// App icon size in device-independent pixels.
     pub icon_size: f32,
     pub magnify: bool,
+    pub launch_style: LaunchStyle,
+    pub bounce_height: u32,
+    pub launch_intensity: u32,
+    pub repeat_launch: bool,
     pub middle_click_closes: bool,
     pub labels: bool,
     pub disk: DiskShows,
@@ -225,6 +230,8 @@ impl Bar {
 impl Bar {
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
+    pub const BOUNCE_HEIGHT: std::ops::RangeInclusive<u32> = 8..=30;
+    pub const LAUNCH_INTENSITY: std::ops::RangeInclusive<u32> = 50..=150;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -348,6 +355,10 @@ impl Default for Bar {
             reserve_space: true,
             icon_size: 26.0,
             magnify: true,
+            launch_style: LaunchStyle::Classic,
+            bounce_height: 15,
+            launch_intensity: 100,
+            repeat_launch: true,
             middle_click_closes: false,
             labels: true,
             disk: DiskShows::Free,
@@ -460,6 +471,8 @@ impl Config {
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
+        self.bar.bounce_height = self.bar.bounce_height.clamp(*Bar::BOUNCE_HEIGHT.start(), *Bar::BOUNCE_HEIGHT.end());
+        self.bar.launch_intensity = self.bar.launch_intensity.clamp(*Bar::LAUNCH_INTENSITY.start(), *Bar::LAUNCH_INTENSITY.end());
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
@@ -480,6 +493,21 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn launch_motion_defaults_and_invalid_values() {
+        let old = Config::parse("[bar]\nmagnify = false");
+        assert_eq!(old.bar.launch_style, LaunchStyle::Classic);
+        assert_eq!(old.bar.bounce_height, 15);
+        assert_eq!(old.bar.launch_intensity, 100);
+        assert!(old.bar.repeat_launch);
+        let c = Config::parse("[bar]\nlaunch_style = 'spring'\nbounce_height = 2000\nlaunch_intensity = 1\nrepeat_launch = false");
+        assert_eq!(c.bar.launch_style, LaunchStyle::Spring);
+        assert_eq!(c.bar.bounce_height, 30);
+        assert_eq!(c.bar.launch_intensity, 50);
+        assert!(!c.bar.repeat_launch);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+
     #[test]
     fn middle_click_keeps_the_old_default_and_remembers_the_choice() {
         let mut c = Config::parse("[bar]\nmagnify = false");

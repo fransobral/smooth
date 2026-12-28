@@ -126,6 +126,8 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    BounceHeight,
+    LaunchIntensity,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

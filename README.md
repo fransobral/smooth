@@ -30,6 +30,10 @@ to hide these controls.
 light up from the point of the click, islands rise to meet the pointer. There is a calm style without the bounces, and
 three speeds.
 
+Under *Settings → Appearance → Motion*, choose an app launch animation. Classic keeps the usual hop.
+Bounce uses one landing, Spring settles with a damped motion, Pulse stays in place, and Off disables the launch effect.
+Height, intensity and repetition apply the next time an app opens. Calm and Windows' reduced motion setting still take precedence.
+
 **The pill** in the middle shows what matters now: the music with a live sound wave, a running timer, the next event, a
 notification, a volume change, a microphone or camera in use, a login code to copy. Click it and it becomes the home panel:
 

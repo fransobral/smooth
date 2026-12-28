@@ -8,9 +8,10 @@ use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Wave
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
-use smooth_core::config::Edge;
+use smooth_core::config::{Edge, LaunchStyle};
 use smooth_core::{rect, Rect};
 use smooth_motion::{Motion, Spring};
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -220,6 +221,7 @@ struct Live {
     sprite: Sprite,
     pic: Option<(ContainerVisual, Layer)>,
     dot: Option<Frame>,
+    launching_until: Cell<Option<Instant>>,
 }
 
 /// What can happen to a picture.
@@ -229,11 +231,13 @@ pub enum Poke {
     Up,
     /// So many units high.
     Hop(f32),
+    Switch,
+    Launch,
     Dip,
 }
 /// How far a hop goes when something opens, and when it only comes to the front.
 pub const LEAP: f32 = 15.0;
-pub const STEP: f32 = 6.0;
+const STEP: f32 = 6.0;
 
 /// One content of the glass. Another panel is a new page fading in; another list under the
 /// same chrome keeps this page and cross-fades only the list.
@@ -454,7 +458,7 @@ impl Page {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
             let fresh = was.is_none();
-            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None });
+            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, launching_until: Cell::new(None) });
             let q = r.h / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
@@ -546,11 +550,34 @@ impl Page {
     }
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
-        let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
+        let Some(live) = self.sprites.get(key) else { return Ok(()) };
+        let Some((_, l)) = &live.pic else { return Ok(()) };
+        if cx.motion.reduced || live.launching_until.get().is_some_and(|until| Instant::now() < until) {
+            return Ok(());
+        }
+        let bar = &cx.st.cfg.bar;
         let up = if cx.st.cfg.bar.edge == Edge::Bottom { cx.scale } else { -cx.scale };
         let v: Visual = l.visual.cast()?;
+        let time = cx.motion.hop();
         match p {
-            _ if cx.motion.reduced => Ok(()),
+            Poke::Launch => {
+                if time.is_zero() || bar.launch_style == LaunchStyle::Off {
+                    return Ok(());
+                }
+                let rise = bar.bounce_height as f32 * up;
+                let strength = bar.launch_intensity as f32 / 100.0;
+                match bar.launch_style {
+                    LaunchStyle::Classic | LaunchStyle::Bounce => play::launch_hop(&v, rise, time, strength, bar.launch_style == LaunchStyle::Classic)?,
+                    LaunchStyle::Spring => play::launch_spring(&v, rise, time, strength)?,
+                    LaunchStyle::Pulse => play::launch_pulse(&v, time, strength)?,
+                    LaunchStyle::Off => return Ok(()),
+                }
+                live.launching_until.set(Some(Instant::now() + time));
+                Ok(())
+            }
+            Poke::Switch if bar.launch_style != LaunchStyle::Classic => Ok(()),
+            Poke::Switch if !time.is_zero() => play::hop(&v, STEP * up, time.mul_f32((STEP / LEAP).sqrt())),
+            Poke::Switch => Ok(()),
             Poke::Down => scale(&v, None, 0.8, cx.motion.feedback(), Duration::ZERO),
             Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
             Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),

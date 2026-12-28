@@ -3,7 +3,7 @@ use crate::app::{App, Tick};
 use crate::jobs;
 use crate::overlay::{grows_from, panel_owner, Slot};
 use crate::state::*;
-use crate::surface::{Poke, STEP};
+use crate::surface::Poke;
 use crate::views::topic;
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -445,13 +445,13 @@ impl App {
             }
             Some(_) => {
                 self.close(false);
-                self.poke(id, Poke::Hop(STEP));
+                self.poke(id, Poke::Switch);
                 // The one at the very back comes next, so clicking again goes through all of them.
                 wins::activate(*w.last().unwrap());
             }
             None => {
                 self.close(false);
-                self.poke(id, Poke::Hop(STEP));
+                self.poke(id, Poke::Switch);
                 wins::activate(first);
             }
         }
@@ -464,15 +464,19 @@ impl App {
             return self.launch(id.to_string(), false);
         };
         self.close(false);
-        self.poke(id, Poke::Hop(STEP));
+        self.poke(id, Poke::Switch);
         wins::activate(w);
     }
     fn launch(&mut self, id: String, admin: bool) {
         self.expect();
         self.close(false);
-        self.starts(&id);
+        let started = self.starts(&id);
+        let link = self.link.clone();
         util::thread("launch", move || {
-            apps::launch(&id, admin);
+            let started_app = apps::launch(&id, admin);
+            if let Some(at) = started.filter(|_| !started_app) {
+                link.send(crate::jobs::Msg::LaunchFailed(id, at));
+            }
         });
     }
     fn timer(&mut self, secs: i64, focus: bool) {
