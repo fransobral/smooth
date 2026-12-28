@@ -68,7 +68,10 @@ impl App {
                     }
                 }
             }
-            Ev::Press(h, b, x, y) => self.press(h, b, x, y),
+            Ev::Press(h, b, x, y) => {
+                self.window_wheel = None;
+                self.press(h, b, x, y);
+            }
             Ev::Release(h, b, x, y) => self.release(h, b, x, y),
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
@@ -233,6 +236,7 @@ impl App {
             }
             return;
         }
+        self.window_wheel = None;
         let was = std::mem::replace(&mut self.hover, hit);
         // Another surface than before: that one loses its highlight.
         if let Some((w, slot, _)) = was.filter(|w| hit.is_none_or(|h| (h.0, h.1) != (w.0, w.1))) {
@@ -606,7 +610,21 @@ impl App {
     fn wheel(&mut self, h: isize, delta: i32, sx: i32, sy: i32) {
         let Some(n) = self.index(h) else { return };
         let (x, y) = self.screens[n].desktop_point(sx, sy);
-        let Some((slot, _)) = self.screens[n].hit(&self.st, x, y) else { return };
+        let Some((slot, place)) = self.screens[n].hit(&self.st, x, y) else {
+            self.window_wheel = None;
+            return;
+        };
+        if slot == Slot::Bar(Island::Apps) && self.st.cfg.bar.scroll_windows.enabled && self.shown.menu.is_none() && matches!(self.grab, Grab::None) {
+            if let Some((spot, anchor)) = place.and_then(|p| self.screens[n].spot(slot, p)) {
+                if let Act::App(id) = &spot.act {
+                    if anchor.contains(x, y) {
+                        self.wheel_windows(n, id.clone(), anchor, delta);
+                        return;
+                    }
+                }
+            }
+        }
+        self.window_wheel = None;
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Status)));
         if bar {
             // Fine wheels send many small steps.
@@ -626,6 +644,34 @@ impl App {
         self.point(n, Some((x, y)));
         self.point_clip();
     }
+    fn wheel_windows(&mut self, n: usize, id: String, anchor: Rect, delta: i32) {
+        let screen = &self.screens[n];
+        let monitor = screen.m.id;
+        let options = self.st.cfg.bar.scroll_windows;
+        let key = (screen.input, id);
+        if self.window_wheel.as_ref().is_some_and(|(h, app, _)| *h != key.0 || *app != key.1) {
+            self.window_wheel = None;
+        }
+        let (_, id, wheel) = self.window_wheel.get_or_insert_with(|| (key.0, key.1, Default::default()));
+        let Some(next) = wheel.step(delta, Instant::now()) else { return };
+        let mut windows: Vec<_> =
+            self.st.windows_on(id, monitor).into_iter().filter(|w| (options.minimized || !w.minimized) && (!options.own_screen || w.monitor == monitor)).map(|w| w.hwnd).collect();
+        // Activating a window changes the front-to-back order.
+        windows.sort_unstable();
+        let current = wheel.selected.filter(|w| windows.contains(w)).unwrap_or(self.st.active);
+        let Some(to) = smooth_core::tasks::cycle_window(&windows, current, next ^ options.reverse, options.wrap) else { return };
+        wheel.selected = Some(to);
+        wins::activate(to);
+        if self.shown.panel.is_none() || self.soft {
+            let what = What::Windows(id.clone());
+            if self.shown.panel.as_ref().is_none_or(|p| p.what != what || p.monitor != monitor) {
+                self.hide_tip();
+                self.cancel(Tick::Unhover);
+                self.open_soft(what, monitor, anchor);
+            }
+        }
+    }
+
     /// Louder or quieter, and show how much.
     pub fn volume(&mut self, steps: i32) {
         let _ = self.to.audio.send(audio::Cmd::Step(steps));

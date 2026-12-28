@@ -102,6 +102,65 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     })
 }
 
+/// Move through a stable list. Start at an end if none of the windows has focus.
+pub fn cycle_window(windows: &[isize], current: isize, next: bool, wrap: bool) -> Option<isize> {
+    if windows.len() < 2 {
+        return None;
+    }
+    let Some(i) = windows.iter().position(|w| *w == current) else {
+        return if next { windows.first() } else { windows.last() }.copied();
+    };
+    let target = if next { windows.get(i + 1) } else { i.checked_sub(1).and_then(|i| windows.get(i)) };
+    target
+        .or_else(|| {
+            if wrap {
+                if next {
+                    windows.first()
+                } else {
+                    windows.last()
+                }
+            } else {
+                None
+            }
+        })
+        .copied()
+}
+
+/// Accumulate fine wheel deltas and limit the rate of focus changes from a touchpad burst.
+#[derive(Default)]
+pub struct WindowWheel {
+    remainder: i32,
+    last_event: Option<std::time::Instant>,
+    last_step: Option<std::time::Instant>,
+    pub selected: Option<isize>,
+}
+
+impl WindowWheel {
+    pub fn step(&mut self, delta: i32, now: std::time::Instant) -> Option<bool> {
+        use std::time::Duration;
+        if delta == 0 {
+            return None;
+        }
+        if self.last_event.is_some_and(|at| now.duration_since(at) >= Duration::from_millis(650)) {
+            *self = Self::default();
+        }
+        self.last_event = Some(now);
+        if self.remainder.signum() != delta.signum() {
+            self.remainder = 0;
+        }
+        self.remainder += delta.clamp(-120, 120);
+        if self.remainder.abs() < 120 {
+            return None;
+        }
+        self.remainder %= 120;
+        if self.last_step.is_some_and(|at| now.duration_since(at) < Duration::from_millis(100)) {
+            return None;
+        }
+        self.last_step = Some(now);
+        Some(delta < 0)
+    }
+}
+
 /// Which task owns a media session? Each window supplies (task, app id, executable).
 /// Some players publish only a file name. Two browser profiles can share that file.
 pub fn media_owner<'a>(source: &str, windows: impl Iterator<Item = (&'a str, &'a str, &'a str)> + Clone) -> Option<&'a str> {
@@ -165,6 +224,37 @@ pub fn own_shortcut<'a>(aumid: &str, shortcuts: &'a [Shortcut], apps: &[(&str, &
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheel_cycles_in_both_directions() {
+        let windows = [10, 20, 30];
+        assert_eq!(cycle_window(&windows, 20, true, true), Some(30));
+        assert_eq!(cycle_window(&windows, 20, false, true), Some(10));
+        assert_eq!(cycle_window(&windows, 30, true, true), Some(10));
+        assert_eq!(cycle_window(&windows, 10, false, true), Some(30));
+        assert_eq!(cycle_window(&windows, 30, true, false), None);
+        assert_eq!(cycle_window(&windows, 10, false, false), None);
+        assert_eq!(cycle_window(&windows, 0, false, false), Some(30));
+        assert_eq!(cycle_window(&[10], 0, true, true), None);
+    }
+
+    #[test]
+    fn fine_wheel_deltas_do_not_switch_twice_in_a_burst() {
+        use std::time::{Duration, Instant};
+        let mut w = WindowWheel::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        assert_eq!(w.step(-40, at(0)), None);
+        assert_eq!(w.step(-40, at(10)), None);
+        assert_eq!(w.step(40, at(20)), None);
+        assert_eq!(w.step(80, at(30)), Some(false));
+        w.selected = Some(7);
+        assert_eq!(w.step(-240, at(40)), None);
+        assert_eq!(w.step(-120, at(130)), Some(true));
+        assert_eq!(w.selected, Some(7));
+        assert_eq!(w.step(-40, at(800)), None);
+        assert_eq!(w.selected, None);
+    }
     fn s(v: &[&str]) -> Vec<String> {
         v.iter().map(|x| x.to_string()).collect()
     }

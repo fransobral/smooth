@@ -280,6 +280,14 @@ fn rows(l: &mut List, p: Page) {
                 l.ui.right(&format!("{} px", size as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            let scroll = cfg.bar.scroll_windows;
+            l.toggle(tr("Scroll to switch windows"), "", scroll.enabled, |c| c.bar.scroll_windows.enabled ^= true);
+            if scroll.enabled {
+                l.toggle(tr("Reverse direction"), "", scroll.reverse, |c| c.bar.scroll_windows.reverse ^= true);
+                l.toggle(tr("Include minimised windows"), "", scroll.minimized, |c| c.bar.scroll_windows.minimized ^= true);
+                l.toggle(tr("Current screen only"), "", scroll.own_screen, |c| c.bar.scroll_windows.own_screen ^= true);
+                l.toggle(tr("Wrap at the ends"), "", scroll.wrap, |c| c.bar.scroll_windows.wrap ^= true);
+            }
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();

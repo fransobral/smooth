@@ -181,6 +181,7 @@ pub struct App {
     pub switch_cursor: Option<(i32, i32)>,
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    pub window_wheel: Option<(isize, String, smooth_core::tasks::WindowWheel)>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -298,6 +299,7 @@ impl App {
             switch_cursor: None,
             key_used: false,
             turned: 0,
+            window_wheel: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,

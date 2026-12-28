@@ -197,6 +197,7 @@ pub struct Bar {
     pub icon_size: f32,
     pub magnify: bool,
     pub middle_click_closes: bool,
+    pub scroll_windows: ScrollWindows,
     pub labels: bool,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -206,6 +207,22 @@ pub struct Bar {
     pub start_pins: Option<Vec<String>>,
     /// Persistent notification icon identities, in the order they were pinned.
     pub tray_pins: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScrollWindows {
+    pub enabled: bool,
+    pub reverse: bool,
+    pub minimized: bool,
+    pub own_screen: bool,
+    pub wrap: bool,
+}
+
+impl Default for ScrollWindows {
+    fn default() -> Self {
+        Self { enabled: false, reverse: false, minimized: true, own_screen: false, wrap: true }
+    }
 }
 
 impl Bar {
@@ -349,6 +366,7 @@ impl Default for Bar {
             icon_size: 26.0,
             magnify: true,
             middle_click_closes: false,
+            scroll_windows: ScrollWindows::default(),
             labels: true,
             disk: DiskShows::Free,
             pins: None,
@@ -488,6 +506,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn scroll_switching_is_opt_in_and_keeps_its_options() {
+        assert!(!Config::parse("[bar]\nmagnify = false").bar.scroll_windows.enabled);
+        let c = Config::parse("[bar.scroll_windows]\nenabled = true\nreverse = true\nwrap = false");
+        assert_eq!(c.bar.scroll_windows, ScrollWindows { enabled: true, reverse: true, minimized: true, own_screen: false, wrap: false });
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 
     #[test]
