@@ -252,12 +252,13 @@ fn rows(l: &mut List, p: Page) {
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
-                picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always),
+                picks!(cfg.bar.hide, bar.hide; tr("Never") => Hide::Never, tr("When in the way") => Hide::Covered, tr("Always") => Hide::Always, tr("On one screen") => Hide::OneScreen),
             );
             match cfg.bar.hide {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+                Hide::OneScreen => l.note(tr("The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume.")),
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));

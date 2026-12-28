@@ -210,6 +210,8 @@ pub struct App {
     said: (String, Instant),
     /// How many times in a row the screens could not be set up.
     failed: u32,
+    /// How many displays are connected now; the one-screen hide mode watches this as they come and go.
+    displays: usize,
     pub tray_click: Option<(usize, Instant)>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
@@ -316,6 +318,7 @@ impl App {
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
             failed: 0,
+            displays: 1,
             tray_click: None,
             starting: vec![],
             switch_all: vec![],
@@ -1221,17 +1224,23 @@ impl App {
         jobs::wallpaper(&self.link, main, v);
     }
 
-    fn monitors(&self) -> Vec<util::Monitor> {
-        let all = util::monitors();
+    /// Which of the connected displays the bar runs on, chosen by the `--screens` bits and the all-screens setting.
+    fn select(&self, all: Vec<util::Monitor>) -> Vec<util::Monitor> {
         match self.run.screens {
             0 if self.st.cfg.bar.all_screens => all,
             0 => all.into_iter().take(1).collect(),
             bits => all.into_iter().enumerate().filter(|(n, _)| bits >> n & 1 == 1).map(|m| m.1).collect(),
         }
     }
+    /// How the bar hides right now: the one-screen mode resolves against the number of connected displays.
+    fn hide_mode(&self) -> Hide {
+        self.st.cfg.bar.hide.effective(self.displays)
+    }
     fn build(&mut self) -> Result<()> {
         self.screens.clear();
-        for m in self.monitors() {
+        let all = util::monitors();
+        self.displays = all.len();
+        for m in self.select(all) {
             self.screens.push(Overlay::new(&self.gfx, &self.st, &m)?);
         }
         for s in &self.screens {
@@ -1251,11 +1260,15 @@ impl App {
     }
     /// Screens came, went or changed size.
     fn rebuild(&mut self) {
-        let same = {
-            let now = self.monitors();
-            now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m)
-        };
+        let all = util::monitors();
+        let displays = all.len();
+        let now = self.select(all);
+        let same = now.len() == self.screens.len() && now.iter().zip(&self.screens).all(|(a, b)| *a == b.m);
         if same {
+            // A display can come or go without changing the bar's own set of screens, for example a second monitor while
+            // the bar stays on the main one. The one-screen hide mode still has to react, so keep the count fresh.
+            let count_changed = displays != self.displays;
+            self.displays = displays;
             if self.gfx.recover() {
                 for s in &mut self.screens {
                     s.recover_thumbs();
@@ -1268,6 +1281,10 @@ impl App {
             }
             for s in &mut self.screens {
                 s.check_strip(&self.st);
+            }
+            if count_changed {
+                self.reserve();
+                self.look_around();
             }
             return;
         }
@@ -1345,9 +1362,10 @@ impl App {
     }
     /// Keep maximised windows off the bar, or keep an eye on whether they reach it.
     fn reserve(&mut self) {
+        let mode = self.hide_mode();
         let c = &self.st.cfg;
-        wins::FOLLOW.store(c.bar.hide == Hide::Covered, Relaxed);
-        let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
+        wins::FOLLOW.store(mode == Hide::Covered, Relaxed);
+        let on = c.bar.reserve_space && mode == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(&self.st, on);
         }
@@ -1452,7 +1470,7 @@ impl App {
         self.reached.clear();
         for s in &self.screens {
             let reaches = |w: &wins::Win| !w.minimized && wins::reaches(w.hwnd, s.m.id, s.area(&self.st));
-            if self.st.cfg.bar.hide == Hide::Covered && self.st.wins.iter().any(reaches) {
+            if self.hide_mode() == Hide::Covered && self.st.wins.iter().any(reaches) {
                 self.reached.push(s.m.id);
             }
             // What is in front on that screen decides, not only what has the keyboard.
@@ -1505,7 +1523,7 @@ impl App {
             let full = self.covered.contains(&id) || self.game && self.covered.is_empty();
             self.screens[n].keep_off(&self.st, full);
             let s = &self.screens[n];
-            let away = full || self.st.cfg.bar.hide == Hide::Always || self.reached.contains(&id);
+            let away = full || self.hide_mode() == Hide::Always || self.reached.contains(&id);
             // It does not leave from under the pointer, except for something that is full screen.
             if away && !full && s.side == Side::Here && self.revealed.is_none() && self.near(s) {
                 self.revealed = Some(id);

@@ -553,3 +553,5 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+On one screen = 화면이 하나일 때
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = 화면이 하나일 때는 막대를 숨기고 여러 개일 때는 그대로 둡니다. 알림, 코드, 볼륨을 표시할 때는 캡슐이 나타납니다.

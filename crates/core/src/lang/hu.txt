@@ -552,3 +552,5 @@ km/h = km/h
 10 s = 10 mp
 20 s = 20 mp
 Auto = Auto
+On one screen = Egy képernyőnél
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = A sáv elrejtőzik egy képernyőnél, és látszik, ha több van. A pirula így is előjön az értesítésekhez, kódokhoz és a hangerőhöz.

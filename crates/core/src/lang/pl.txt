@@ -551,3 +551,5 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+On one screen = Przy jednym ekranie
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = Pasek chowa się przy jednym ekranie, a zostaje, gdy jest ich więcej. Pigułka i tak wysuwa się przy powiadomieniach, kodach i zmianie głośności.

@@ -555,3 +555,5 @@ km/h = km/h
 10 s = 10 giây
 20 s = 20 giây
 Auto = Tự động
+On one screen = Khi có một màn hình
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = Thanh sẽ ẩn khi chỉ có một màn hình và giữ nguyên khi có nhiều hơn. Nút trung tâm vẫn hiện thông báo, mã đăng nhập và âm lượng.

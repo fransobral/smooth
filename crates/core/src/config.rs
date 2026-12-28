@@ -22,9 +22,22 @@ choice!(
     AppsOn { Everywhere, MainAndOwn, Own }
 );
 choice!(
-    /// When the bar leaves by itself.
-    Hide { Never, Covered, Always }
+    /// When the bar leaves by itself. `OneScreen` hides it while a single display is active and keeps it fixed once more
+    /// than one is, following displays as they come and go.
+    Hide { Never, Covered, Always, OneScreen }
 );
+
+impl Hide {
+    /// How the bar should behave right now, given how many displays are active. `OneScreen` resolves to `Always` while a
+    /// single display is active and to `Never` once more than one is; the other modes ignore the count.
+    pub fn effective(self, displays: usize) -> Hide {
+        match self {
+            Hide::OneScreen if displays > 1 => Hide::Never,
+            Hide::OneScreen => Hide::Always,
+            other => other,
+        }
+    }
+}
 choice!(
     /// Which limit of an account stands for all of them.
     Number { Fullest, Session, Week }
@@ -557,5 +570,37 @@ mod tests {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
         assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
+    }
+    #[test]
+    fn the_bar_hides_itself_only_while_one_screen_is_active() {
+        // One screen hides it, more than one keeps it fixed; disconnecting back to one hides it again.
+        assert_eq!(Hide::OneScreen.effective(1), Hide::Always);
+        assert_eq!(Hide::OneScreen.effective(2), Hide::Never);
+        assert_eq!(Hide::OneScreen.effective(3), Hide::Never);
+        // An empty desktop is treated like a single screen rather than left fixed.
+        assert_eq!(Hide::OneScreen.effective(0), Hide::Always);
+    }
+    #[test]
+    fn the_other_hide_modes_ignore_the_screen_count() {
+        for n in 0..4 {
+            for mode in [Hide::Never, Hide::Covered, Hide::Always] {
+                assert_eq!(mode.effective(n), mode);
+            }
+        }
+    }
+    #[test]
+    fn the_new_hide_mode_is_opt_in_and_survives_a_round_trip() {
+        // Default and the existing modes are untouched.
+        assert_eq!(Config::default().bar.hide, Hide::Never);
+        assert_eq!(Config::parse("").bar.hide, Hide::Never);
+        // It reads from a hand-written file and writes back the same.
+        let c = Config::parse("[bar]\nhide = \"one-screen\"\n");
+        assert_eq!(c.bar.hide, Hide::OneScreen);
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.hide, Hide::OneScreen);
+        // A file from an older version without the key keeps the old default.
+        assert_eq!(Config::parse("[bar]\nreserve_space = false\n").bar.hide, Hide::Never);
+        // An unknown value falls back to the default without discarding the rest of the section.
+        let bad = Config::parse("[bar]\nhide = \"two-screens\"\nreserve_space = false\n");
+        assert_eq!((bad.bar.hide, bad.bar.reserve_space), (Hide::Never, false));
     }
 }

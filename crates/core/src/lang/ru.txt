@@ -551,3 +551,5 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+On one screen = На одном экране
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = Панель скрывается при одном экране и остаётся при нескольких. Капсула появляется для уведомлений, кодов и громкости

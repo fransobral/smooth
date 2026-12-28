@@ -554,3 +554,5 @@ km/h = km/h
 10 s = 10 秒
 20 s = 20 秒
 Auto = 自动
+On one screen = 仅一个显示器时
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = 仅一个显示器时隐藏栏，有多个时保持显示。收到通知、验证码或调整音量时，胶囊仍会出现。

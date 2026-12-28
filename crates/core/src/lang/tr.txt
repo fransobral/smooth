@@ -554,3 +554,5 @@ km/h = km/h
 10 s = 10 sn
 20 s = 20 sn
 Auto = Otomatik
+On one screen = Tek ekranda
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = Çubuk tek ekranda gizlenir, birden fazla ekranda görünür kalır. Bildirimler, kodlar ve ses düzeyi için kapsül görünmeye devam eder.

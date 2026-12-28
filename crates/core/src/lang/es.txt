@@ -554,3 +554,5 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+On one screen = Con una pantalla
+The bar hides while one screen is connected and stays while there are more. The pill still comes out for notifications, codes and the volume. = La barra se oculta cuando hay una sola pantalla y permanece cuando hay más. La píldora sigue saliendo para notificaciones, códigos y volumen.
