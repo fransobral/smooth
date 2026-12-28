@@ -398,6 +398,23 @@ impl App {
                 self.st.claude_ready = crate::install::claude_ready();
                 self.dirty |= topic::VIEW | topic::LIMITS;
             }
+            Act::RefreshHealth => self.schedule_health(true),
+            Act::AddService => {
+                self.set_field(None);
+                self.set(|c| {
+                    if c.health.services.len() < smooth_core::health::MAX_SERVICES {
+                        c.health.services.push(Default::default());
+                    }
+                });
+            }
+            Act::RemoveService(i) => {
+                self.set_field(None);
+                self.set(|c| {
+                    if i < c.health.services.len() {
+                        c.health.services.remove(i);
+                    }
+                });
+            }
             Act::LookForUpdate => self.look_for_update(),
             Act::Update => {
                 if let (Some(r), false) = (self.st.update.newer().cloned(), self.st.update.busy()) {
@@ -607,7 +624,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::Service(..) => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -621,6 +638,26 @@ impl App {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();
                 self.set(|c| c.feeds.github = name)
+            }
+            Field::Service(i, f) => {
+                use ServiceField as F;
+                if f == F::Url && !t.is_empty() && smooth_core::health::endpoint(&t, true).is_none() {
+                    self.st.health_drafts();
+                    self.say(tr("Use a URL without credentials, a query, or a fragment"), "");
+                    return;
+                }
+                self.set(|c| {
+                    let Some(s) = c.health.services.get_mut(i) else { return };
+                    match f {
+                        F::Name => s.name = t.chars().take(80).collect(),
+                        F::Url => s.url = t,
+                        F::Interval => s.interval = t.parse().unwrap_or(s.interval),
+                        F::Timeout => s.timeout = t.parse().unwrap_or(s.timeout),
+                        F::Expected => s.expected = t.parse().unwrap_or(s.expected),
+                        F::Latency => s.latency = t.parse().unwrap_or(s.latency),
+                    }
+                });
+                self.st.health_drafts();
             }
             _ => {}
         }

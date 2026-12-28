@@ -28,6 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Services => (g::GLOBE, tr("Service health")),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -45,7 +46,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
     nav.cut_top(6.0);
     for x in Page::ALL {
         let r = nav.cut_top(40.0).inset(0.0, 1.5);
-        let on = x == p;
+        let on = x == p || x == Page::Feeds && p == Page::Services;
         let (gl, name) = page(x);
         if on {
             ui.out.ring = Some((r, 12.0));
@@ -63,6 +64,9 @@ pub fn draw(ui: &mut Ui, p: Page) {
     let mut a = a.inset(26.0, 16.0);
     let mut head = a.cut_top(42.0);
     ui.icon_button(head.cut_right(34.0).center(32.0, 32.0), g::CLOSE, tr("Close"), Act::Close);
+    if p == Page::Services {
+        ui.icon_button(head.cut_left(38.0).center(32.0, 32.0), g::BACK, tr("Back"), Act::Open(What::Settings(Page::Feeds)));
+    }
     ui.text(page(p).1, head, 20.0, 600, c.text);
     a.cut_top(8.0);
     // Measure the page by laying it out without painting.
@@ -189,6 +193,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
+        Island::Health => tr("Service health"),
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
@@ -456,6 +461,38 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.button(tr("Service health"), "", tr("Settings"), Act::Open(What::Settings(Page::Services)));
+        }
+        Page::Services => {
+            use ServiceField as F;
+            let on = cfg.bar.order.contains(&Island::Health);
+            l.switch(
+                tr("Show this island"),
+                "",
+                on,
+                Act::Set(Rc::new(move |c| {
+                    if on {
+                        c.bar.order.retain(|i| *i != Island::Health);
+                    } else {
+                        c.bar.order.push(Island::Health);
+                    }
+                })),
+            );
+            if cfg.health.services.len() < smooth_core::health::MAX_SERVICES {
+                l.button(tr("Service health"), "", tr("Add service"), Act::AddService);
+            }
+            for (i, service) in cfg.health.services.iter().enumerate() {
+                l.section(&st.service_name(i));
+                l.field(tr("Service name"), "", Field::Service(i, F::Name), "");
+                l.field("URL", "", Field::Service(i, F::Url), "https://");
+                l.switch(tr("Allow unencrypted HTTP"), "", service.allow_http, Act::Set(Rc::new(move |c| c.health.services[i].allow_http ^= true)));
+                for (label, f) in [(tr("Check interval (s)"), F::Interval), (tr("Timeout per phase (s)"), F::Timeout), (tr("Expected HTTP status"), F::Expected), (tr("Slow above (ms)"), F::Latency)] {
+                    l.field(label, "", Field::Service(i, f), "");
+                }
+                l.switch(tr("Notifications"), "", service.notify, Act::Set(Rc::new(move |c| c.health.services[i].notify ^= true)));
+                l.switch(tr("Paused"), "", service.paused, Act::Set(Rc::new(move |c| c.health.services[i].paused ^= true)));
+                l.button(&st.service_name(i), "", tr("Remove"), Act::RemoveService(i));
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

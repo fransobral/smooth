@@ -55,6 +55,7 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    Health(u64, usize, smooth_core::health::Outcome),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -357,6 +358,15 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
+pub fn health(link: &Link, generation: u64, i: usize, service: smooth_core::health::Service) -> std::io::Result<()> {
+    let link = link.clone();
+    std::thread::Builder::new().name("service health".into()).stack_size(512 * 1024).spawn(move || {
+        let outcome = os::web::health(&service.url, service.allow_http, service.timeout);
+        link.send(Msg::Health(generation, i, outcome));
+    })?;
+    Ok(())
+}
+
 pub fn github(link: &Link, user: &str) {
     if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return;

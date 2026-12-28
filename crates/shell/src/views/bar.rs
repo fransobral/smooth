@@ -118,6 +118,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
                     match &t.to {
                         To::Sender => Act::NoteOpen(t.note.id),
                         To::Thread(id) => Act::Agent(id.clone()),
+                        To::Health => Act::Open(What::Widget(Island::Health)),
                         To::Update => Act::Open(What::Update),
                     },
                 )
@@ -137,6 +138,11 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
+        Island::Health => {
+            let [ok, slow, down] = super::widgets::health_counts(st);
+            let name = tr("{} healthy, {} degraded, {} unavailable").replacen("{}", &ok.to_string(), 1).replacen("{}", &slow.to_string(), 1).replacen("{}", &down.to_string(), 1);
+            Some((name, Act::Toggle(What::Widget(i))))
+        }
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -418,6 +424,15 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
+            }
+        }
+        Island::Health => {
+            let [ok, slow, down] = super::widgets::health_counts(st);
+            for (count, glyph, color) in [(ok, g::CHECK, c.good), (slow, g::CLOCK, c.warn), (down, g::CLOSE, c.bad)] {
+                f.icon(glyph, 12.0, color);
+                f.gap(4.0);
+                f.text(&count.to_string(), 12.5, 600, c.text);
+                f.gap(8.0);
             }
         }
         Island::ScreenTime => {

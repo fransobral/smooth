@@ -84,6 +84,7 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
+    Services,
     Privacy,
     About,
 }
@@ -100,6 +101,16 @@ pub enum Tab {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ServiceField {
+    Name,
+    Url,
+    Interval,
+    Timeout,
+    Expected,
+    Latency,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Field {
     Search,
     Todo,
@@ -108,6 +119,7 @@ pub enum Field {
     WifiPassword,
     Town,
     Github,
+    Service(usize, ServiceField),
     Calendar,
     /// A file or address with limits.
     Limits,
@@ -226,6 +238,9 @@ pub enum Act {
     Set(Change),
     Autostart(bool),
     Claude(Claude),
+    RefreshHealth,
+    AddService,
+    RemoveService(usize),
     /// Ask for a new version now.
     LookForUpdate,
     Update,
@@ -280,6 +295,7 @@ pub enum To {
     Sender,
     /// A thread of T3 Code.
     Thread(String),
+    Health,
     Update,
 }
 
@@ -393,6 +409,7 @@ pub struct State {
     pub toast: Option<Toast>,
     /// The threads of T3 Code, once they are known.
     pub agents: Option<Vec<Agent>>,
+    pub health: Vec<smooth_core::health::History>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
@@ -442,6 +459,7 @@ impl State {
         let now = os::util::local_now();
         State {
             pal: Palette::new(true, accent, cfg.look.tint),
+            health: vec![Default::default(); cfg.health.services.len()],
             cfg,
             look,
             accent,
@@ -518,6 +536,40 @@ impl State {
     }
     pub fn today(&self) -> Date {
         Date::of(self.now)
+    }
+    pub fn health_drafts(&mut self) {
+        use ServiceField as F;
+        self.drafts.retain(|field, _| !matches!(field, Field::Service(_, _)));
+        for (i, service) in self.cfg.health.services.iter().enumerate() {
+            for (f, value) in [
+                (F::Name, service.name.clone()),
+                (F::Url, service.url.clone()),
+                (F::Interval, service.interval.to_string()),
+                (F::Timeout, service.timeout.to_string()),
+                (F::Expected, service.expected.to_string()),
+                (F::Latency, service.latency.to_string()),
+            ] {
+                self.drafts.insert(Field::Service(i, f), TextBox::new(&value));
+            }
+        }
+    }
+    pub fn service_state(&self, i: usize) -> smooth_core::health::State {
+        use smooth_core::health::State as H;
+        if self.cfg.health.services[i].paused {
+            H::Paused
+        } else if let Some(last) = self.health[i].checks.back() {
+            last.state
+        } else {
+            H::Unknown
+        }
+    }
+    pub fn service_name(&self, i: usize) -> String {
+        let name = &self.cfg.health.services[i].name;
+        if name.is_empty() {
+            smooth_core::i18n::tr("Service {}").replace("{}", &(i + 1).to_string())
+        } else {
+            name.clone()
+        }
     }
     pub fn h24(&self) -> bool {
         use smooth_core::config::Clock;

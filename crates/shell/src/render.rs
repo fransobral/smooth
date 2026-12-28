@@ -88,6 +88,33 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "widget-health" | "bar-health" | "settings-services" => {
+            use smooth_core::health::{Check, History, Outcome, Service};
+            st.cfg.bar.order.push(Island::Health);
+            let now = Instant::now();
+            for (name, outcome, paused) in [
+                ("Build service", Outcome::Response(200, 125), false),
+                ("Artifact store", Outcome::Response(200, 1025), false),
+                ("Job scheduler", Outcome::Response(503, 76), false),
+                ("Test instance", Outcome::Timeout, true),
+            ] {
+                let service = Service { name: name.into(), url: "https://example.invalid/health".into(), paused, ..Default::default() };
+                let mut history = History::default();
+                for sample in [Outcome::Response(200, 160), Outcome::Response(200, 280), outcome, outcome] {
+                    history.record(now, Check::new(os::util::now() - 21, &service, sample, true), service.interval);
+                }
+                st.health.push(if paused { History::default() } else { history });
+                st.cfg.health.services.push(service);
+            }
+            match name {
+                "bar-health" => return Some(vec![]),
+                "settings-services" => {
+                    st.health_drafts();
+                    What::Settings(Page::Services)
+                }
+                _ => What::Widget(Island::Health),
+            }
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;

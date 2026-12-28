@@ -69,6 +69,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    Health,
     Limits,
     Agents,
     /// Is there a new version?
@@ -171,6 +172,9 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    /// Only one check runs at a time, even if its settings are changed during the request.
+    health_busy: bool,
+    health_generation: u64,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -292,6 +296,8 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            health_busy: false,
+            health_generation: 0,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -355,6 +361,7 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        a.schedule_health(false);
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -672,6 +679,7 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Health => self.check_health(),
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.order.contains(&Island::Ai) { 60_000 } else { 600_000 });
@@ -1111,6 +1119,7 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::Health(generation, i, outcome) => self.checked_health(generation, i, outcome),
             Msg::Limits(accounts, found) => {
                 if st.found.codex_since != found.codex_since {
                     // A new account's lower usage is not a reset of the previous plan.
@@ -1734,6 +1743,7 @@ impl App {
                 self.st.top.clear();
                 self.later(Tick::Stats, 0);
             }
+            What::Settings(Page::Services) => self.st.health_drafts(),
             What::Settings(_) => {
                 let c = &self.st.cfg;
                 for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
@@ -2101,6 +2111,56 @@ impl App {
         self.dirty |= topic::TIMER;
     }
 
+    pub fn schedule_health(&mut self, refresh: bool) {
+        self.cancel(Tick::Health);
+        if !self.st.cfg.bar.order.contains(&Island::Health) {
+            return;
+        }
+        if refresh {
+            let now = Instant::now();
+            self.st.health.iter_mut().for_each(|h| h.refresh(now));
+        }
+        if !self.health_busy && self.st.cfg.health.services.iter().any(smooth_core::health::Service::checks) {
+            self.after(Tick::Health, 0);
+        }
+    }
+    fn check_health(&mut self) {
+        if self.health_busy || !self.st.cfg.bar.order.contains(&Island::Health) {
+            return;
+        }
+        let now = Instant::now();
+        let next = self.st.cfg.health.services.iter().enumerate().filter(|(_, s)| s.checks()).map(|(i, s)| (i, s, self.st.health[i].due(now))).min_by_key(|(_, _, due)| *due);
+        if let Some((i, service, due)) = next {
+            if due <= now {
+                match jobs::health(&self.link, self.health_generation, i, service.clone()) {
+                    Ok(()) => self.health_busy = true,
+                    Err(e) => {
+                        eprintln!("cannot start a service check: {e}");
+                        self.after(Tick::Health, 30_000);
+                    }
+                }
+            } else {
+                self.at(Tick::Health, due);
+            }
+        }
+    }
+    fn checked_health(&mut self, generation: u64, i: usize, outcome: smooth_core::health::Outcome) {
+        self.health_busy = false;
+        if generation == self.health_generation {
+            let service = &self.st.cfg.health.services[i];
+            let check = smooth_core::health::Check::new(util::now(), service, outcome, self.st.net.online);
+            let trouble = self.st.health[i].record(Instant::now(), check, service.interval);
+            self.dirty |= topic::HEALTH;
+            if trouble && service.notify && !self.quiet() && !self.game && self.st.toast.is_none() {
+                self.say(&self.st.service_name(i), crate::views::widgets::health_state(check.state));
+                if let Some(toast) = &mut self.st.toast {
+                    toast.to = To::Health;
+                }
+            }
+        }
+        self.check_health();
+    }
+
     // Settings and files.
 
     /// Change the settings and do whatever follows from the change.
@@ -2165,6 +2225,12 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.health != now.health || was.bar.order.contains(&Island::Health) != now.bar.order.contains(&Island::Health) {
+            self.st.health = smooth_core::health::keep_history(&was.health.services, &now.health.services, std::mem::take(&mut self.st.health));
+            self.health_generation = self.health_generation.wrapping_add(1);
+            self.st.health_drafts();
+            self.schedule_health(false);
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();

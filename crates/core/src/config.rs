@@ -105,6 +105,7 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    Health,
 }
 
 impl Island {
@@ -122,6 +123,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Health,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -141,6 +143,7 @@ pub struct Config {
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
+    pub health: crate::health::Settings,
     pub ai: Ai,
 }
 
@@ -434,6 +437,7 @@ impl Config {
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            health: section(&t, "health"),
             ai: section(&t, "ai"),
         };
         c.repair();
@@ -462,6 +466,7 @@ impl Config {
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
+        self.health.repair();
     }
     pub fn load(path: &Path) -> Config {
         let Some(t) = crate::store::read(path) else { return Config::default() };
@@ -500,6 +505,9 @@ mod tests {
         c.bar.floating_panels = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
+        assert!(!c.bar.order.contains(&Island::Health));
+        c.bar.order.push(Island::Health);
+        c.health.services.push(crate::health::Service { name: "Build".into(), url: "https://example.test/health".into(), ..Default::default() });
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 

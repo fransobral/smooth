@@ -4,6 +4,7 @@ use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Count, Island, Seat};
 use smooth_core::date::{Date, DAY};
+use smooth_core::health::{Fault, State as Health};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
@@ -12,6 +13,7 @@ use smooth_platform::wins::Win;
 
 const PAD: f32 = 18.0;
 const TOP: usize = 6;
+const HEALTH_ROW: f32 = 92.0;
 const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
 pub const PREVIEW: (f32, f32) = (230.0, 170.0);
@@ -32,6 +34,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
+            Island::Health => (448.0, (PAD * 2.0 + 76.0 + st.health.len().max(1) as f32 * HEALTH_ROW).min(max).min(512.0)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -132,6 +135,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
+        Island::Health => health(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -515,9 +519,96 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
     }
 }
 
+pub fn health_state(state: Health) -> &'static str {
+    match state {
+        Health::Healthy => tr("Healthy"),
+        Health::Degraded => tr("Degraded"),
+        Health::Unavailable => tr("Unavailable"),
+        Health::Unknown => tr("Unknown"),
+        Health::Paused => tr("Paused"),
+    }
+}
+
+pub fn health_counts(st: &State) -> [usize; 3] {
+    let mut counts = [0; 3];
+    for i in 0..st.health.len() {
+        match st.service_state(i) {
+            Health::Healthy => counts[0] += 1,
+            Health::Degraded => counts[1] += 1,
+            Health::Unavailable => counts[2] += 1,
+            _ => {}
+        }
+    }
+    counts
+}
+
+fn health(ui: &mut Ui, mut a: Rect) {
+    title(ui, &mut a, tr("Service health"), "");
+    let foot = a.cut_bottom(34.0);
+    a.cut_bottom(8.0);
+    let [settings, refresh] = [foot.columns(2, 8.0)[0], foot.columns(2, 8.0)[1]];
+    ui.button(settings, Some(g::SETTINGS), tr("Settings"), Kind::Normal, Act::Open(What::Settings(Page::Services)));
+    ui.button(refresh, Some(g::REFRESH), tr("Refresh"), Kind::Normal, Act::RefreshHealth);
+    if ui.st.health.is_empty() {
+        ui.center(tr("No services configured"), a, 13.0, 400, ui.c.dim);
+    } else {
+        ui.out.body = Some((a, ui.st.health.len() as f32 * HEALTH_ROW));
+    }
+}
+
+fn health_rows(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let color = |state| match state {
+        Health::Healthy => c.good,
+        Health::Degraded => c.warn,
+        Health::Unavailable => c.bad,
+        _ => c.dim,
+    };
+    for (i, history) in st.health.iter().enumerate() {
+        let r = a.cut_top(HEALTH_ROW).inset(0.0, 4.0);
+        ui.card(r);
+        let mut q = r.inset(12.0, 9.0);
+        let state = st.service_state(i);
+        let mut head = q.cut_top(22.0);
+        let stat = health_state(state);
+        let w = ui.p.measure(stat, 12.5, 600) + 8.0;
+        ui.right(stat, head.cut_right(w), 12.5, 600, color(state));
+        ui.text(&st.service_name(i), head, 14.0, 600, c.text);
+        let mut detail = q.cut_top(19.0);
+        if let Some(check) = history.checks.back() {
+            if let Some(ms) = check.millis {
+                ui.right(&format!("{ms} ms"), detail.cut_right(88.0), 12.0, 400, c.dim);
+            }
+            let ago = super::home::ago(st, check.at);
+            let checked = tr("Checked {}").replace("{}", &ago);
+            ui.text(&checked, detail, 12.0, 400, c.dim);
+            detail = q.cut_top(17.0);
+            let fault = match check.fault {
+                Some(Fault::Http(code)) => format!("HTTP {code}"),
+                Some(Fault::Offline) => tr("Network unavailable").into(),
+                Some(Fault::Timeout) => tr("Request timed out").into(),
+                Some(Fault::Tls) => tr("TLS check failed").into(),
+                Some(Fault::NoResponse) => tr("No response").into(),
+                None => String::new(),
+            };
+            ui.text(&fault, detail, 11.5, 400, c.dim);
+            for previous in &history.checks {
+                let mark = q.cut_left(13.0).center(9.0, 5.0);
+                ui.p.fill(mark, 2.0, color(previous.state));
+            }
+        } else if !st.cfg.health.services[i].paused {
+            let text = if st.cfg.health.services[i].checks() { tr("Waiting for the first check") } else { tr("Check the service URL in Settings") };
+            ui.text(text, detail, 12.0, 400, c.dim);
+        }
+    }
+}
+
 pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
+    if *w == What::Widget(Island::Health) {
+        return health_rows(ui, a);
+    }
     if *w == What::Widget(Island::Ai) {
         let all: Vec<_> = plans(st).cloned().collect();
         for p in &all {

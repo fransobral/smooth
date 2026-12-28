@@ -37,6 +37,12 @@ notification, a volume change, a microphone or camera in use, a login code to co
 - stash: the last things you copied, and files you dropped on the pill, ready to be dragged out again into any program;
 - to-do list, notifications, calendar. “Dentist at 3 pm tomorrow” is enough to add an event.
 
+**Service health** is an optional bar island for your own HTTP services. Under *Settings > Weather and accounts > Service health*,
+add a name and a health URL, set the expected status, interval, timeout and latency threshold, and turn on the island. Each
+check reads the response headers from that address and keeps a short history in memory. Redirects, cookies and authentication
+are disabled. URLs must omit credentials, queries and fragments. HTTPS validates the endpoint certificate, and HTTP requires
+an explicit switch on each service. Checks pause when the island is switched off.
+
 **What you copied** opens with <kbd>Win</kbd>+<kbd>V</kbd>: texts, links, colours, files, and pictures you can actually see.
 Type to search, arrows to choose, and <kbd>Enter</kbd> puts it right where you were typing. What you use often can be kept for good.
 
