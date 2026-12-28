@@ -116,7 +116,7 @@ fn days(viewer: &Value, account: &Option<String>) -> Option<Calendar> {
         }
     }
     days.sort_unstable();
-    if days.is_empty() || days.len() > 366 || days.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+    if days.is_empty() || days.len() > 53 * 7 || days.windows(2).any(|pair| pair[0].0 == pair[1].0) {
         return None;
     }
     Some(Calendar { account: Some(account), login, days })
