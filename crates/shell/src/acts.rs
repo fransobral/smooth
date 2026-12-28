@@ -279,6 +279,11 @@ impl App {
                 self.dirty |= topic::NET;
             }
             Act::RefreshWifi => self.after(Tick::Rescan, 0),
+            Act::RefreshLocalGit => self.after(Tick::LocalGit, 0),
+            Act::LocalGitFolder => {
+                let link = self.link.clone();
+                util::thread("choose Git folder", move || link.send(jobs::Msg::LocalGitFolder(crate::pick::folder())));
+            }
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));
@@ -607,7 +612,7 @@ impl App {
                     self.say(tr("There is no such file"), &from);
                 }
             }
-            Field::Name | Field::Font | Field::Github => self.set_field(None),
+            Field::Name | Field::Font | Field::Github | Field::LocalGitEmails => self.set_field(None),
         }
     }
     /// Fields that hold a setting take effect when they are left.
@@ -617,6 +622,7 @@ impl App {
         match f {
             Field::Name => self.set(|c| c.general.name = t),
             Field::Font => self.set(|c| c.look.font = t),
+            Field::LocalGitEmails => self.set(|c| c.local_git.emails = t),
             Field::Github => {
                 // A pasted address of the profile is fine too.
                 let name = t.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("").to_string();

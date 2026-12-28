@@ -56,6 +56,13 @@ quiet until little is left. A click shows how much of every limit is left, when 
 this pace. The numbers come from what other programs keep on your computer: [T3 Code](https://github.com/pingdotgg/t3code)
 (every account you use in it), the Claude app, Claude Code, Codex, or [any file or address of your own](#limits-from-anywhere).
 
+**Local Git** is an optional island under *Settings > Bar > Islands*. Choose folders under *Weather and accounts*,
+and optionally enter comma-separated Git author emails. Without that list, each checkout uses its configured Git email.
+The island uses the installed Git CLI to count commits on local branches and checked-out revisions by local committer date.
+It groups linked checkouts and shows local changes and the count ahead of the last known upstream for a checked-out branch.
+Upstream references can be stale. Smooth does not fetch or push. A scan checks at most 32 checkouts within six folder levels
+and runs only while the island is in use. The expanded view can refresh the snapshot on request.
+
 **Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
 permission, and a click opens that thread. Off until you switch it on under *Notifications*.
 

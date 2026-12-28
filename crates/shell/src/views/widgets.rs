@@ -32,6 +32,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
             Island::Github => (400.0, 260.0),
+            Island::LocalGit => (400.0, 360.0f32.min(max)),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -132,6 +133,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),
+        Island::LocalGit => local_git(ui, a),
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             title(ui, &mut a, tr("Wallpaper"), "");
@@ -159,6 +161,38 @@ pub fn draw(ui: &mut Ui, w: &What) {
         }
         _ => {}
     }
+}
+
+fn local_git(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let git = &st.local_git;
+    title(ui, &mut a, tr("Local Git"), "");
+    if st.cfg.local_git.folders.is_empty() {
+        ui.empty(a, g::CODE, tr("Choose Git folders"), tr("Add the folders you want to see in Settings"));
+        ui.button(a.cut_bottom(34.0), None, tr("Open settings"), Kind::Normal, Act::Open(What::Settings(Page::Feeds)));
+        return;
+    }
+    let mut heading = a.cut_top(36.0);
+    ui.icon_button(heading.cut_right(34.0), g::REFRESH, tr("Refresh"), if st.local_git_pending { Act::None } else { Act::RefreshLocalGit });
+    let count = git.today(st.today()).filter(|_| !git.missing_git);
+    let label = count.map_or_else(|| tr("Local commits today").into(), |n| tr("{} local commits today").replace("{}", &n.to_string()));
+    ui.text(&label, heading, 14.0, 600, c.text);
+    a.cut_top(4.0);
+    if git.repos.is_empty() {
+        let label = if st.local_git_pending {
+            tr("Looking for Git repositories")
+        } else if git.missing_git {
+            tr("Git is unavailable")
+        } else {
+            tr("No Git repositories found")
+        };
+        ui.empty(a, g::CODE, label, "");
+        return;
+    }
+    let note = if git.limited { tr("Scan limit reached. Some results may be missing.") } else { tr("Ahead of the last known upstream") };
+    ui.text(note, a.cut_bottom(24.0), 12.0, 400, c.dim);
+    a.cut_bottom(4.0);
+    ui.out.body = Some((a, git.repos.len() as f32 * 56.0));
 }
 
 fn big(ui: &mut Ui, a: &mut Rect, v: f32, what: &str) {
@@ -518,6 +552,30 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
 pub fn body(ui: &mut Ui, w: &What) {
     let st = ui.st;
     let mut a = ui.p.area();
+    if *w == What::Widget(Island::LocalGit) {
+        let c = ui.c;
+        for repo in &st.local_git.repos {
+            let r = a.cut_top(56.0).inset(0.0, 3.0);
+            ui.card(r);
+            let mut row = r.inset(12.0, 0.0);
+            let ahead = repo.ahead.map_or_else(|| tr("Ahead unknown").into(), |n| tr("{} ahead").replace("{}", &n.to_string()));
+            let mut right = row.cut_right(102.0);
+            ui.right(&ahead, right.cut_top(24.0), 12.0, 400, c.dim);
+            if let Some(last) = repo.last {
+                let day = Date::of(last);
+                let date = if day == st.today() { tr("Today").into() } else { day.key() };
+                ui.right(&date, right, 12.0, 400, c.dim);
+            }
+            ui.text(&repo.name, row.cut_top(24.0), 13.0, 600, c.text);
+            let changes = match repo.changes {
+                Some(true) => tr("Local changes"),
+                Some(false) => tr("Clean checkout"),
+                None => tr("Checkout unknown"),
+            };
+            ui.text(changes, row, 12.0, 400, c.dim);
+        }
+        return;
+    }
     if *w == What::Widget(Island::Ai) {
         let all: Vec<_> = plans(st).cloned().collect();
         for p in &all {

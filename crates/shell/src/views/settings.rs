@@ -189,6 +189,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::Network => tr("Network"),
         Island::Ai => tr("AI limits"),
         Island::Github => "GitHub",
+        Island::LocalGit => tr("Local Git"),
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
@@ -456,6 +457,23 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.section(tr("Local Git"));
+            if cfg.local_git.folders.len() < 16 {
+                l.button(tr("Git folders"), tr("Only the folders you choose are searched"), tr("Add folder"), Act::LocalGitFolder);
+            }
+            for (i, path) in cfg.local_git.folders.iter().enumerate() {
+                l.button(
+                    path,
+                    "",
+                    tr("Remove"),
+                    Act::Set(Rc::new(move |c| {
+                        if i < c.local_git.folders.len() {
+                            c.local_git.folders.remove(i);
+                        }
+                    })),
+                );
+            }
+            l.field(tr("Git identities"), tr("Emails separated by commas, or use each repository's Git email"), Field::LocalGitEmails, tr("Git emails"));
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

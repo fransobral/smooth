@@ -88,6 +88,17 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "widget-localgit" => {
+            st.cfg.local_git.folders.push("C:\\Projects".into());
+            st.local_git.day = Some(st.today());
+            st.local_git.repos = [("Editor", Some(true), Some(2)), ("Examples", Some(false), Some(0)), ("Utilities", Some(true), None)]
+                .into_iter()
+                .map(|(name, changes, ahead)| smooth_core::local_git::Repo { name: name.into(), changes, ahead, ..Default::default() })
+                .collect();
+            st.local_git.count_today = 2;
+            st.local_git.repos[0].last = Some(st.now);
+            What::Widget(Island::LocalGit)
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;

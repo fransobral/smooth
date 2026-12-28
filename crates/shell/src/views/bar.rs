@@ -137,6 +137,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::Network => w("Network"),
         Island::Ai => w("AI limits"),
         Island::Github => w("GitHub"),
+        Island::LocalGit => w("Local Git"),
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
@@ -419,6 +420,12 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
             }
+        }
+        Island::LocalGit => {
+            f.icon(g::CODE, 14.0, c.dim);
+            f.gap(6.0);
+            let title = st.local_git.today(day).filter(|_| !st.local_git.missing_git).map_or_else(|| tr("Local Git").into(), |n| tr("{} local today").replace("{}", &n.to_string()));
+            f.text(&title, 12.5, 600, c.text);
         }
         Island::ScreenTime => {
             for (id, _) in st.screen.top(day, 3) {

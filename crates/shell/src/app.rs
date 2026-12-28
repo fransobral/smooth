@@ -69,6 +69,7 @@ pub enum Tick {
     Weather,
     Calendars,
     Github,
+    LocalGit,
     Limits,
     Agents,
     /// Is there a new version?
@@ -164,6 +165,7 @@ pub struct App {
     pub shown: Shown,
     pub dirty: u32,
     timers: Vec<(Tick, Instant)>,
+    local_git_next: Option<Instant>,
     pub unsaved: Unsaved,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
@@ -292,6 +294,7 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            local_git_next: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -509,6 +512,12 @@ impl App {
         } else if !stats {
             self.cancel(Tick::Stats);
         }
+        let show_git = bar && self.st.cfg.bar.order.contains(&Island::LocalGit) || widget == Some(Island::LocalGit);
+        if show_git && !self.st.cfg.local_git.folders.is_empty() && !self.st.local_git_pending {
+            self.at(Tick::LocalGit, self.local_git_next.unwrap_or_else(Instant::now));
+        } else if !show_git {
+            self.cancel(Tick::LocalGit);
+        }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
         let playing = self.st.track.as_ref().is_some_and(|t| t.playing);
@@ -670,6 +679,13 @@ impl App {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     self.after(Tick::Github, 60 * 60_000);
+                }
+            }
+            Tick::LocalGit => {
+                if !self.st.local_git_pending && !self.st.cfg.local_git.folders.is_empty() {
+                    self.st.local_git_pending = true;
+                    jobs::local_git(&self.link, self.st.cfg.local_git.clone());
+                    self.dirty |= topic::LOCAL_GIT;
                 }
             }
             Tick::Limits => {
@@ -1111,6 +1127,20 @@ impl App {
                 st.github = v;
                 self.dirty |= topic::GITHUB;
             }
+            Msg::LocalGit(settings, activity) => {
+                st.local_git_pending = false;
+                if settings == st.cfg.local_git {
+                    st.local_git = activity;
+                    self.local_git_next = Some(Instant::now() + Duration::from_secs(300));
+                    self.dirty |= topic::LOCAL_GIT;
+                }
+            }
+            Msg::LocalGitFolder(Some(path)) => self.set(|c| {
+                if c.local_git.folders.len() < 16 && !c.local_git.folders.contains(&path) {
+                    c.local_git.folders.push(path);
+                }
+            }),
+            Msg::LocalGitFolder(None) => {}
             Msg::Limits(accounts, found) => {
                 if st.found.codex_since != found.codex_since {
                     // A new account's lower usage is not a reset of the previous plan.
@@ -1736,7 +1766,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::LocalGitEmails, &c.local_git.emails)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -2169,6 +2199,11 @@ impl App {
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
             self.later(Tick::Github, 0);
+        }
+        if was.local_git != now.local_git {
+            self.st.local_git = Default::default();
+            self.local_git_next = None;
+            self.cancel(Tick::LocalGit);
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {
             self.windows();

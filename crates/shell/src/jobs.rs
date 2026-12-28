@@ -55,6 +55,8 @@ pub enum Msg {
     Towns(Vec<Town>),
     Events(Vec<Event>),
     Github(Vec<(Date, u8, u32)>),
+    LocalGit(smooth_core::local_git::Settings, smooth_core::local_git::Activity),
+    LocalGitFolder(Option<String>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -367,6 +369,14 @@ pub fn github(link: &Link, user: &str) {
         if let Ok(t) = os::web::get(&url) {
             link.send(Msg::Github(feeds::contributions(&t)));
         }
+    });
+}
+
+pub fn local_git(link: &Link, settings: smooth_core::local_git::Settings) {
+    let link = link.clone();
+    thread("local git", move || {
+        let activity = os::local_git::activity(&settings);
+        link.send(Msg::LocalGit(settings, activity));
     });
 }
 

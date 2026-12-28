@@ -101,6 +101,7 @@ pub enum Island {
     Network,
     Ai,
     Github,
+    LocalGit,
     ScreenTime,
     Wallpaper,
     Tray,
@@ -118,6 +119,7 @@ impl Island {
         Island::Network,
         Island::Ai,
         Island::Github,
+        Island::LocalGit,
         Island::ScreenTime,
         Island::Wallpaper,
         Island::Tray,
@@ -141,6 +143,7 @@ pub struct Config {
     pub alerts: Alerts,
     pub games: Games,
     pub feeds: Feeds,
+    pub local_git: crate::local_git::Settings,
     pub ai: Ai,
 }
 
@@ -434,6 +437,7 @@ impl Config {
             alerts: section(&t, "alerts"),
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
+            local_git: section(&t, "local_git"),
             ai: section(&t, "ai"),
         };
         c.repair();
