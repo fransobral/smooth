@@ -1163,9 +1163,13 @@ impl App {
                 st.wallpapers = v;
                 self.dirty |= topic::WALL;
             }
-            Msg::ChosenIcon(id, path) => self.set(move |c| {
-                c.bar.icons.insert(id.clone(), path.clone());
-            }),
+            Msg::ChosenIcon(id, path, pixels) => {
+                st.icons.borrow_mut().insert(path.clone(), Some(Bitmap::new(pixels.w, pixels.h, pixels.bgra)));
+                self.dirty |= topic::ICONS;
+                self.set(move |c| {
+                    c.bar.icons.insert(id, path);
+                });
+            }
             Msg::Picked(p) => self.picked(p),
         }
     }

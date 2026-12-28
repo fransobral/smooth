@@ -550,6 +550,10 @@ impl State {
             }
         }
     }
+    /// A missing or unreadable custom image falls back to the app's own icon.
+    pub fn dock_icon(&self, app: &str) -> Option<Rc<Bitmap>> {
+        self.cfg.bar.icons.get(app).and_then(|path| self.icon(path)).or_else(|| self.icon(app))
+    }
     /// The app behind a notification. Some programs send theirs under a name of their own.
     pub fn sender(&self, n: &os::notify::Note) -> String {
         let (id, name) = (&n.aumid, &n.app);
@@ -664,6 +668,21 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_custom_dock_icon_uses_the_original() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        st.cfg.bar.icons.insert("app".into(), "custom.png".into());
+        let original = Bitmap::new(1, 1, vec![0, 0, 0, 255]);
+        let custom = Bitmap::new(1, 1, vec![0, 0, 255, 255]);
+        st.icons.borrow_mut().insert("app".into(), Some(original.clone()));
+        assert!(Rc::ptr_eq(&st.dock_icon("app").unwrap(), &original));
+        assert!(st.wanted.borrow().contains("custom.png"));
+        st.icons.borrow_mut().insert("custom.png".into(), None);
+        assert!(Rc::ptr_eq(&st.dock_icon("app").unwrap(), &original));
+        st.icons.borrow_mut().insert("custom.png".into(), Some(custom.clone()));
+        assert!(Rc::ptr_eq(&st.dock_icon("app").unwrap(), &custom));
+    }
     #[test]
     fn a_second_screen_shows_what_is_on_it() {
         let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });

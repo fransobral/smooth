@@ -6,6 +6,9 @@ use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 /// Pixels of an app icon; depends on how fine the screens are.
 pub static SIZE: AtomicI32 = AtomicI32::new(64);
 
+/// Preserve detail at high DPI and while magnifying, within a bounded decode size.
+pub const CUSTOM_SIZE: u32 = 256;
+
 /// Pictures that came with notifications.
 pub const FACE: &str = "face:";
 
@@ -32,7 +35,7 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     let ext = std::path::Path::new(key).extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
     // An icon chosen by the user.
     if key.contains(":\\") && ["png", "jpg", "jpeg", "ico", "webp", "bmp"].contains(&ext.as_str()) {
-        return image::load(key, 96).ok();
+        return image::load(key, CUSTOM_SIZE).ok();
     }
     // Without an icon in the program Windows would only give a blank one.
     let own = window.filter(|_| ext == "exe" && !apps::has_icon(key)).and_then(wins::icon);
