@@ -455,7 +455,12 @@ fn rows(l: &mut List, p: Page) {
             }
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
-            l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            l.toggle(tr("Use GitHub CLI"), tr("Read the contribution calendar of the signed-in account"), cfg.feeds.github_cli, |c| c.feeds.github_cli ^= true);
+            if cfg.feeds.github_cli {
+                l.note(tr("Sign in to github.com in GitHub CLI. Smooth only reads the calendar and never handles the token."));
+            } else {
+                l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
@@ -463,7 +468,7 @@ fn rows(l: &mut List, p: Page) {
             l.note(tr("Login codes are forgotten when Smooth closes, unless you pin one. Notifications are only read while the home panel, the pill or login codes need them."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             l.section(tr("What goes online"));
-            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, public contributions from GitHub. Web searches open in your browser."));
+            l.note(tr("GitHub is asked for new versions, unless you switch that off. The rest only if you switch it on: weather (Open-Meteo), calendars at the addresses you add, contributions from GitHub. Web searches open in your browser."));
             l.button(tr("Your data"), "", tr("Open folder"), Act::Url(smooth_platform::util::data_dir().to_string_lossy().into_owned()));
         }
         Page::About => {

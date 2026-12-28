@@ -407,15 +407,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
         }
         Island::Github => {
-            let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
+            let days = &st.github.calendar.days;
+            let today = days.iter().find(|d| d.0 == day).map_or_else(|| "-".into(), |d| d.2.to_string());
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
-            f.text(&today.to_string(), 13.0, 600, c.text);
+            f.text(&today, 13.0, 600, c.text);
             f.gap(5.0);
             f.text(tr("today"), 12.5, 400, c.dim);
             f.gap(9.0);
             for i in (0..7).rev() {
-                let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
+                let level = days.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
             }

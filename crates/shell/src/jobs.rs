@@ -3,6 +3,7 @@ use smooth_core::agents::Agent;
 use smooth_core::color::Color;
 use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
+use smooth_core::github::{self, Answer, Calendar, Error};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
 use smooth_core::removal::Remove;
@@ -54,7 +55,7 @@ pub enum Msg {
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
-    Github(Vec<(Date, u8, u32)>),
+    Github(u64, Answer),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -357,16 +358,22 @@ pub fn calendars(link: &Link, urls: Vec<String>) {
 fn hash(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
 }
-pub fn github(link: &Link, user: &str) {
-    if user.is_empty() || !user.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
-        return;
-    }
-    let url = format!("https://github.com/users/{user}/contributions");
+pub fn github(link: &Link, request: u64, user: String, cli: bool) {
     let link = link.clone();
     thread("github", move || {
-        if let Ok(t) = os::web::get(&url) {
-            link.send(Msg::Github(feeds::contributions(&t)));
-        }
+        let answer = if cli {
+            os::github::calendar()
+        } else {
+            let calendar = github::username(&user)
+                .then(|| os::web::get(&format!("https://github.com/users/{user}/contributions")).ok())
+                .flatten()
+                .map(|text| feeds::contributions(&text))
+                .filter(|days| !days.is_empty())
+                .map(|days| Calendar { account: None, login: user, days })
+                .ok_or(Error::Unavailable);
+            Answer { account: None, calendar, retry_after: None }
+        };
+        link.send(Msg::Github(request, answer));
     });
 }
 

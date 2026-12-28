@@ -171,6 +171,10 @@ pub struct App {
     used_up: HashMap<(String, String, i64), f32>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
+    github_request: u64,
+    github_pending: bool,
+    github_next: Option<Instant>,
+    github_retry: Option<Instant>,
     // The pointer and the keyboard.
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Where it is, on which input window.
@@ -292,6 +296,10 @@ impl App {
             walls: HashMap::new(),
             used_up: HashMap::new(),
             agents_at: None,
+            github_request: 0,
+            github_pending: false,
+            github_next: None,
+            github_retry: None,
             hover: None,
             pointer: None,
             last: (0, 0),
@@ -667,10 +675,21 @@ impl App {
                 }
             }
             Tick::Github => {
-                if !self.st.cfg.feeds.github.is_empty() {
-                    jobs::github(&self.link, &self.st.cfg.feeds.github);
-                    self.after(Tick::Github, 60 * 60_000);
+                let feeds = &self.st.cfg.feeds;
+                if self.github_pending || !feeds.github_cli && feeds.github.is_empty() {
+                    return;
                 }
+                let now = Instant::now();
+                let retry = feeds.github_cli.then_some(self.github_retry).flatten();
+                if let Some(when) = self.github_next.max(retry).filter(|when| *when > now) {
+                    self.at(Tick::Github, when);
+                    return;
+                }
+                self.github_pending = true;
+                self.github_next = Some(now + Duration::from_secs(30));
+                self.st.github.refreshing = true;
+                self.dirty |= topic::GITHUB;
+                jobs::github(&self.link, self.github_request, feeds.github.clone(), feeds.github_cli);
             }
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
@@ -1107,9 +1126,18 @@ impl App {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
             }
-            Msg::Github(v) => {
-                st.github = v;
-                self.dirty |= topic::GITHUB;
+            Msg::Github(request, answer) => {
+                self.github_pending = false;
+                if let Some(seconds) = answer.retry_after {
+                    self.github_retry = Instant::now().checked_add(Duration::from_secs(seconds));
+                }
+                if request == self.github_request {
+                    st.github.received(answer, util::local_now());
+                    self.dirty |= topic::GITHUB;
+                    self.after(Tick::Github, 60 * 60_000);
+                } else {
+                    self.after(Tick::Github, 0);
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.found.codex_since != found.codex_since {
@@ -2166,8 +2194,10 @@ impl App {
         if now.general.updates && !was.general.updates {
             self.look_for_update();
         }
-        if was.feeds.github != now.feeds.github {
-            self.st.github.clear();
+        if was.feeds.github != now.feeds.github || was.feeds.github_cli != now.feeds.github_cli {
+            self.github_request = self.github_request.wrapping_add(1);
+            self.github_next = None;
+            self.st.github = Default::default();
             self.later(Tick::Github, 0);
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {

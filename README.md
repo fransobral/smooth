@@ -158,7 +158,7 @@ else talks to the network only once you switch it on:
 |---|---|
 | New versions | nothing about you or your computer, to [GitHub](https://github.com/fursonek/smooth/releases) |
 | Weather | what you type to find your town, then its coordinates, to [Open-Meteo](https://open-meteo.com) |
-| GitHub activity | your public contributions page, once you enter a user name |
+| GitHub activity | the public contributions page for the user you enter, or your own contribution calendar through GitHub CLI if you enable it |
 | Calendars | the `.ics` addresses you add |
 | AI plan limits | the `https://` addresses you add, if any |
 
@@ -168,6 +168,21 @@ leaves out what password managers mark as private. AI plan limits come from file
 your computer and from the status line of Claude Code, which you can connect and disconnect in the settings; Smooth never
 signs in anywhere for them. The pictures of people in notifications come from the list of notifications Windows keeps, which
 is only read while the home panel, the pill or login codes need it.
+
+### GitHub contribution calendar
+
+Enter a user name under *Settings > Weather and accounts* to use the public profile calendar. To use your own authenticated
+calendar, turn on *Use GitHub CLI* there after signing in to `github.com` in `gh`. The expanded island shows the source,
+its last successful sync and a refresh button. Smooth keeps the last successful calendar in memory during temporary failures.
+Changing the source in Settings or observing a different CLI viewer replaces the old calendar.
+
+The authenticated mode shows the days and counts GitHub returns for the signed-in viewer. It never requests repository names,
+requests more access from GitHub, or changes profile visibility. GitHub applies its own attribution rules. Access to a private
+repository alone does not make its commits count. Check the commit author's linked email address, the default or `gh-pages`
+branch, forks, organization access and SSO, and allow time for GitHub to update its calendar.
+[GitHub's troubleshooting guide](https://docs.github.com/en/account-and-profile/how-tos/contribution-settings/troubleshooting-missing-contributions)
+explains the attribution rules, and the
+[GraphQL reference](https://docs.github.com/en/graphql/reference/objects#contributionscollection) explains restricted contributions.
 
 ## Limits from anywhere
 
