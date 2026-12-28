@@ -54,7 +54,7 @@ pub enum Msg {
     Weather(Option<Weather>),
     Towns(Vec<Town>),
     Events(Vec<Event>),
-    Github(Vec<(Date, u8, u32)>),
+    Github(String, Vec<(Date, u8, u32)>),
     Limits(Vec<Plan>, Found),
     Release(crate::update::Answer),
     /// How much of the new version is here, 0–1.
@@ -362,10 +362,11 @@ pub fn github(link: &Link, user: &str) {
         return;
     }
     let url = format!("https://github.com/users/{user}/contributions");
+    let user = user.to_owned();
     let link = link.clone();
     thread("github", move || {
         if let Ok(t) = os::web::get(&url) {
-            link.send(Msg::Github(feeds::contributions(&t)));
+            link.send(Msg::Github(user, feeds::contributions(&t)));
         }
     });
 }

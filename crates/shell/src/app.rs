@@ -1107,9 +1107,12 @@ impl App {
                 st.events = v;
                 self.dirty |= topic::AGENDA;
             }
-            Msg::Github(v) => {
-                st.github = v;
-                self.dirty |= topic::GITHUB;
+            Msg::Github(user, days) => {
+                if user == st.cfg.feeds.github && !days.is_empty() {
+                    st.github = days;
+                    st.github_synced_at = Some(util::local_now());
+                    self.dirty |= topic::GITHUB;
+                }
             }
             Msg::Limits(accounts, found) => {
                 if st.found.codex_since != found.codex_since {
@@ -2168,6 +2171,7 @@ impl App {
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
+            self.st.github_synced_at = None;
             self.later(Tick::Github, 0);
         }
         if was.bar.pins != now.bar.pins || was.bar.hidden_apps != now.bar.hidden_apps {

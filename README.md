@@ -51,6 +51,10 @@ its file is, or uninstalls it.
 
 **Alt+Tab** shows live windows. Type to filter, press a number to jump, Delete to close.
 
+**GitHub activity** shows contributions from the profile you choose. The expanded island compares the last 7 and 30 days
+with the preceding periods and shows your streak and the last successful sync. You can show streak and sync details on
+the bar from *Settings > Weather and accounts*. The calendar reports contributions as a combined count.
+
 **AI plan limits** of all your accounts are one small mark on the bar, a ring for each that empties as the plan is used,
 quiet until little is left. A click shows how much of every limit is left, when it starts over, and whether it will last at
 this pace. The numbers come from what other programs keep on your computer: [T3 Code](https://github.com/pingdotgg/t3code)

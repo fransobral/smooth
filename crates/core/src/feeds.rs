@@ -122,6 +122,25 @@ pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
     out
 }
 
+/// A summary of the days the calendar covers. Missing dates do not represent zero contributions.
+#[derive(Debug, PartialEq, Eq)]
+pub struct GithubActivity {
+    pub today: Option<u32>,
+    pub streak: u32,
+    pub week: Option<u64>,
+    pub prior_week: Option<u64>,
+    pub month: Option<u64>,
+    pub prior_month: Option<u64>,
+}
+
+pub fn github_activity(days: &[(Date, u8, u32)], today: Date) -> GithubActivity {
+    let count = |day| days.binary_search_by_key(&day, |d| d.0).ok().map(|i| days[i].2);
+    let period = |offset: i64, length| (offset..offset + length).map(|i| count(today.add(-i)).map(u64::from)).sum();
+    let start = i64::from(!count(today).is_some_and(|n| n > 0));
+    let streak = (start..).take_while(|i| count(today.add(-i)).is_some_and(|n| n > 0)).count() as u32;
+    GithubActivity { today: count(today), streak, week: period(0, 7), prior_week: period(7, 7), month: period(0, 30), prior_month: period(30, 30) }
+}
+
 /// `"key" "value"` pairs anywhere in a Valve KeyValues file.
 pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
     text.lines()
@@ -139,6 +158,18 @@ pub fn vdf<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn activity_compares_equal_complete_periods() {
+        let today = Date::new(2026, 12, 28);
+        let mut days: Vec<_> = (0..60).rev().map(|n| (today.add(-n), 1, if n == 0 { 0 } else { n as u32 })).collect();
+        let activity = github_activity(&days, today);
+        assert_eq!(activity, GithubActivity { today: Some(0), streak: 59, week: Some(21), prior_week: Some(70), month: Some(435), prior_month: Some(1335) });
+        days.remove(52);
+        let activity = github_activity(&days, today);
+        assert_eq!((activity.week, activity.prior_week, activity.month, activity.prior_month, activity.streak), (Some(21), None, None, Some(1335), 6));
+        days.pop();
+        assert_eq!(github_activity(&days, today).today, None);
+    }
     #[test]
     fn picks_a_london() {
         let t = towns(

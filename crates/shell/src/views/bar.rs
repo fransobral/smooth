@@ -407,10 +407,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
         }
         Island::Github => {
-            let today = st.github.iter().find(|d| d.0 == day).map_or(0, |d| d.2);
+            let today = st.github.iter().find(|d| d.0 == day).map_or_else(|| "-".into(), |d| d.2.to_string());
             f.icon(g::CODE, 14.0, c.dim);
             f.gap(8.0);
-            f.text(&today.to_string(), 13.0, 600, c.text);
+            f.text(&today, 13.0, 600, c.text);
             f.gap(5.0);
             f.text(tr("today"), 12.5, 400, c.dim);
             f.gap(9.0);
@@ -418,6 +418,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let level = st.github.iter().find(|d| d.0 == day.add(-i)).map_or(0, |d| d.1);
                 f.add(10.0, |ui, r| ui.p.fill(r.center(10.0, 10.0), 3.0, level_color(&c, level)));
                 f.gap(if i > 0 { 3.0 } else { 0.0 });
+            }
+            if st.cfg.feeds.github_compact_details {
+                let activity = smooth_core::feeds::github_activity(&st.github, day);
+                let streak = plural(activity.streak as u64, "day", "days");
+                let text = tr("{} streak").replace("{}", &streak);
+                f.gap(9.0);
+                f.text(&text, 12.5, 400, c.dim);
+                f.gap(8.0);
+                let sync = st.github_synced_at.map_or_else(|| tr("Awaiting sync").into(), |at| tr("Synced {}").replace("{}", &st.clock(smooth_core::date::minutes(at))));
+                f.text(&sync, 12.5, 400, c.dim);
             }
         }
         Island::ScreenTime => {

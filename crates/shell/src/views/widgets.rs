@@ -3,7 +3,7 @@ use super::bar::*;
 use crate::state::*;
 use crate::ui::*;
 use smooth_core::config::{Count, Island, Seat};
-use smooth_core::date::{Date, DAY};
+use smooth_core::date::{minutes, Date, DAY};
 use smooth_core::i18n::{capital, plural, span, tr, weekday, weekday_short};
 use smooth_core::usage::{seats, Plan, Window};
 use smooth_core::{rect, Rect};
@@ -31,7 +31,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Network => (340.0, PAD * 2.0 + 30.0 + 150.0 + 66.0),
             Island::Disk => (330.0, PAD * 2.0 + 34.0 + st.stats.disks.len().max(1) as f32 * 72.0 + 40.0),
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) - 10.0 }).min(max).min(620.0)),
-            Island::Github => (400.0, 260.0),
+            Island::Github => (400.0, 370.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
             Island::Wallpaper => (440.0, 460.0f32.min(max)),
             Island::Apps => {
@@ -366,12 +366,18 @@ fn github(ui: &mut Ui, mut a: Rect) {
         return;
     }
     let today = st.today();
-    let sum = |n: i64| st.github.iter().filter(|d| d.0 > today.add(-n) && d.0 <= today).map(|d| d.2 as u64).sum::<u64>();
+    let activity = smooth_core::feeds::github_activity(&st.github, today);
+    let count = |value: Option<u64>| value.map_or_else(|| "-".into(), |n| n.to_string());
     let row = a.cut_top(56.0).columns(3, 8.0);
-    for (r, (l, v)) in row.into_iter().zip([(tr("Today"), sum(1)), (tr("Week"), sum(7)), (tr("Streak"), streak(st, today))]) {
+    for (r, (l, v)) in row.into_iter().zip([(tr("Today"), activity.today.map(u64::from)), (tr("Last 7 days"), activity.week), (tr("Last 30 days"), activity.month)]) {
         ui.card(r);
-        ui.text(&v.to_string(), rect(r.x + 13.0, r.y + 7.0, r.w - 20.0, 24.0), 18.0, 600, c.text);
+        ui.text(&count(v), rect(r.x + 13.0, r.y + 7.0, r.w - 20.0, 24.0), 18.0, 600, c.text);
         ui.text(l, rect(r.x + 13.0, r.y + 31.0, r.w - 20.0, 16.0), 11.5, 400, c.dim);
+    }
+    a.cut_top(6.0);
+    for (mut r, (l, v)) in a.cut_top(30.0).columns(2, 8.0).into_iter().zip([(tr("Previous 7 days"), activity.prior_week), (tr("Previous 30 days"), activity.prior_month)]) {
+        ui.right(&count(v), r.cut_right(38.0), 12.5, 600, c.text);
+        ui.text(l, r, 12.0, 400, c.dim);
     }
     a.cut_top(12.0);
     let weeks = 24;
@@ -385,12 +391,15 @@ fn github(ui: &mut Ui, mut a: Rect) {
     }
     let area = rect(a.x, a.y, a.w, 7.0 * cell);
     ui.spot(area, tr("Open profile"), 6.0, Act::Url(format!("https://github.com/{user}"))).glow = None;
-}
-fn streak(st: &State, today: Date) -> u64 {
-    let n = |d: Date| st.github.iter().find(|x| x.0 == d).map_or(0, |x| x.2);
-    // Today does not break the streak until it is over.
-    let start = if n(today) > 0 { 0 } else { 1 };
-    (start..400i64).take_while(|i| n(today.add(-i)) > 0).count() as u64
+    a.cut_top(area.h + 8.0);
+    let mut details = a.cut_top(22.0);
+    let streak = plural(activity.streak as u64, "day", "days");
+    ui.text(&tr("{} streak").replace("{}", &streak), details.cut_left(128.0), 12.0, 400, c.dim);
+    ui.right(tr("Contributions"), details, 12.0, 400, c.dim);
+    if let Some(at) = st.github_synced_at {
+        let stamp = format!("{} {}", Date::of(at).key(), st.clock(minutes(at)));
+        ui.text(&tr("Last sync: {}").replace("{}", &stamp), a.cut_top(22.0), 12.0, 400, c.dim);
+    }
 }
 
 fn screen(ui: &mut Ui, mut a: Rect) {
