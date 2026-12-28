@@ -61,7 +61,8 @@ and optionally enter comma-separated Git author emails. Without that list, each 
 The island uses the installed Git CLI to count commits on local branches and checked-out revisions by local committer date.
 It groups linked checkouts and shows local changes and the count ahead of the last known upstream for a checked-out branch.
 Upstream references can be stale. Smooth does not fetch or push. A scan checks at most 32 checkouts within six folder levels
-and runs only while the island is in use. The expanded view can refresh the snapshot on request.
+and caps the recent log at 2,000 commits per checkout. It runs only while the island is in use. The expanded view can refresh
+the snapshot on request.
 
 **Agents.** If you let several of them work in T3 Code, the pill can tell you when one is done, has a question or needs your
 permission, and a click opens that thread. Off until you switch it on under *Notifications*.

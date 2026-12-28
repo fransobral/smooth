@@ -15,6 +15,7 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
 const MAX_DIRS: usize = 4096;
 const MAX_REPOS: usize = 32;
+const MAX_COMMITS: usize = 2000;
 
 fn git(path: &Path, args: &[&str], end: Instant) -> Option<String> {
     if Instant::now() >= end {
@@ -29,7 +30,7 @@ fn git(path: &Path, args: &[&str], end: Instant) -> Option<String> {
     }
     let mut child = cmd
         .current_dir(path)
-        .args(["--no-pager", "--no-optional-locks", "--work-tree=.", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL"])
+        .args(["--no-pager", "--no-optional-locks", "--git-dir=.git", "--work-tree=.", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=NUL"])
         .args(args)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GIT_NO_LAZY_FETCH", "1")
@@ -106,6 +107,7 @@ pub fn activity(settings: &Settings) -> Activity {
     let (paths, limited) = find(&settings.folders, end);
     result.limited = limited;
     let since = format!("--since-as-filter=@{}", now().saturating_sub(8 * DAY));
+    let max_commits = format!("--max-count={MAX_COMMITS}");
     let emails: Vec<_> = settings.emails.split([',', ';']).map(str::trim).filter(|s| !s.is_empty()).collect();
     let mut repos = HashMap::<String, Repo>::new();
     for path in paths {
@@ -120,11 +122,13 @@ pub fn activity(settings: &Settings) -> Activity {
         let email = emails.is_empty().then(|| git(&path, &["config", "--get", "user.email"], end)).flatten();
         let configured = email.as_deref().map(str::trim);
         let emails = if configured.is_some() { configured.as_slice() } else { &emails };
-        let log = git(&path, &["log", "-n", "2000", &since, "--format=%H%x00%ae%x00%ct", "--branches", "HEAD", "--"], end);
+        let args = ["log", &max_commits, &since, "--format=%H%x00%ae%x00%ct", "--branches", "HEAD", "--"];
+        let log = git(&path, &args, end).or_else(|| git(&path, &args[..5], end));
         if let Some(log) = log {
+            result.limited |= log.lines().count() == MAX_COMMITS;
             read_log(repo, &log, emails, current, to_local);
-        } else if let Some(log) = git(&path, &["log", "-n", "2000", &since, "--format=%H%x00%ae%x00%ct", "--branches", "--"], end) {
-            read_log(repo, &log, emails, current, to_local);
+        } else {
+            result.limited = true;
         }
         // Name-only diffs use the index and file metadata. They do not need patches or clean filters.
         let changed = git(&path, &["diff-index", "--name-only", "--no-ext-diff", "--ignore-submodules=all", "HEAD", "--"], end).or_else(|| git(&path, &["ls-files", "--cached"], end));
